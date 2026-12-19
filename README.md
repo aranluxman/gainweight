@@ -25,7 +25,9 @@ npm run preview   # serve the production build, service worker included
 
 ## Deploy / redeploy to Cloudflare Pages
 
-One-time setup:
+The Pages project builds straight from GitHub: every push to `main` redeploys automatically (build command `npm run build`, output `dist`).
+
+To deploy by hand from your computer instead, one-time setup:
 
 ```bash
 npx wrangler login
