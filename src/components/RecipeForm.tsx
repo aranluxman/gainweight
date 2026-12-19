@@ -73,7 +73,7 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
         <Field label="Name">
           <input value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="e.g. Nutella banana wrap" required />
         </Field>
-        <Field label="Category">
+        <Field label="Category" group>
           <div className="flex flex-wrap gap-2">
             {CATEGORIES.map((c) => (
               <button
@@ -109,7 +109,7 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
         <Field label="Tip (optional)">
           <input value={tip} onChange={(e) => setTip(e.target.value)} className={inputClass} />
         </Field>
-        <Field label="Colour">
+        <Field label="Colour" group>
           <div className="flex gap-2.5">
             {COLORS.map((c) => (
               <button

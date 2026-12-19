@@ -56,6 +56,8 @@ export function Progress({ today }: { today: DateKey }) {
   const yValues = [...chart.actual.map((p) => p.weight), ...chart.goal.map((g) => g.goal)];
   const yMin = Math.floor(Math.min(...yValues) - 1);
   const yMax = Math.ceil(Math.max(...yValues) + 1);
+  const yStep = Math.max(1, Math.ceil((yMax - yMin) / 4));
+  const yTicks = Array.from({ length: Math.floor((yMax - yMin) / yStep) + 1 }, (_, i) => yMin + i * yStep);
   const lastPoint = chart.actual[chart.actual.length - 1];
 
   const openSheet = () => {
@@ -141,7 +143,8 @@ export function Progress({ today }: { today: DateKey }) {
                 tickLine={false}
               />
               <YAxis
-                domain={[yMin, yMax]}
+                domain={[yMin, yTicks[yTicks.length - 1]]}
+                ticks={yTicks}
                 tick={{ fill: '#64748b', fontSize: 11 }}
                 axisLine={false}
                 tickLine={false}

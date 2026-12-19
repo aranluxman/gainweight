@@ -19,9 +19,9 @@ const buzz = (ms = 10) => {
 
 function greeting() {
   const h = new Date().getHours();
-  if (h < 12) return 'Morning';
+  if (h < 12) return 'Morning,';
   if (h < 17) return 'Hey';
-  return 'Evening';
+  return 'Evening,';
 }
 
 export function Today({ today, onOpenSettings }: { today: DateKey; onOpenSettings: () => void }) {

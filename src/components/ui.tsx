@@ -57,7 +57,15 @@ export function Bar({ value, color = 'var(--color-accent)', className = '' }: { 
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+export function Field({ label, hint, group, children }: { label: string; hint?: string; group?: boolean; children: ReactNode }) {
+  if (group) {
+    return (
+      <div role="group" aria-label={label}>
+        <span className="mb-1.5 block text-[13px] font-semibold text-muted">{label}</span>
+        {children}
+      </div>
+    );
+  }
   return (
     <label className="block">
       <span className="mb-1.5 block text-[13px] font-semibold text-muted">{label}</span>

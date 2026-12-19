@@ -30,12 +30,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div
         aria-live="polite"
         className="pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-4"
-        style={{ bottom: 'calc(var(--tabbar-h) + var(--safe-b) + 12px)' }}
+        style={{ top: 'calc(var(--safe-t) + 10px)' }}
       >
         {toast && (
           <div
             key={toast.id}
-            className="glass-sheet fade-up pointer-events-auto flex w-full max-w-[420px] items-center gap-3 rounded-2xl py-3 pr-2 pl-4"
+            className="glass-sheet drop-in pointer-events-auto flex w-full max-w-[420px] items-center gap-3 rounded-2xl py-3 pr-2 pl-4"
           >
             <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-accent">
               <Check size={14} strokeWidth={3} />
