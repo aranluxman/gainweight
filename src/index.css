@@ -1,0 +1,152 @@
+@import 'tailwindcss';
+
+/* Self-hosted Inter, Latin only: works offline, no third-party font requests */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  --color-bg: #0b0f14;
+  --color-card: #151b23;
+  --color-card-2: #1d2530;
+  --color-line: rgb(255 255 255 / 0.07);
+  --color-ink: #f1f5f9;
+  --color-muted: #94a3b8;
+  --color-faint: #64748b;
+  --color-accent: #22c55e;
+  --color-accent-ink: #052e14;
+  --color-orange: #f97316;
+  --color-orange-soft: #2a1a0e;
+  --color-danger: #f87171;
+
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+:root {
+  color-scheme: dark;
+  -webkit-tap-highlight-color: transparent;
+  --tabbar-h: 64px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+}
+
+html,
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior-y: none;
+}
+
+body {
+  min-height: 100dvh;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+input,
+textarea,
+select {
+  font-size: 16px; /* stops iOS zooming into inputs */
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.title {
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+}
+
+/* Instant press feedback (on pointer-down, not release) */
+.press {
+  transition: transform 120ms var(--ease-out-quint), background-color 160ms ease, opacity 160ms ease;
+}
+.press:active {
+  transform: scale(0.97);
+}
+
+/* Frosted glass — navigation layer only (tab bar, sheets), never content */
+.glass {
+  background: rgb(21 27 35 / 0.62);
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 -8px 32px rgb(0 0 0 / 0.35);
+}
+.glass-sheet {
+  background: rgb(22 29 38 / 0.86);
+  backdrop-filter: blur(32px) saturate(160%);
+  -webkit-backdrop-filter: blur(32px) saturate(160%);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.09),
+    0 -20px 60px rgb(0 0 0 / 0.5);
+}
+
+/* Checkbox tick */
+@keyframes tick-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@keyframes tick-draw {
+  from { stroke-dashoffset: 24; }
+  to { stroke-dashoffset: 0; }
+}
+.tick-on {
+  animation: tick-pop 320ms var(--ease-out-quint);
+}
+.tick-on path {
+  stroke-dasharray: 24;
+  animation: tick-draw 260ms 60ms var(--ease-out-quint) both;
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.fade-up {
+  animation: fade-up 320ms var(--ease-out-quint) both;
+}
+
+@keyframes flame {
+  0%, 100% { transform: scale(1) rotate(0); }
+  50% { transform: scale(1.18) rotate(-6deg); }
+}
+.flame-burst {
+  animation: flame 500ms var(--ease-out-quint);
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass, .glass-sheet {
+    background: var(--color-card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
