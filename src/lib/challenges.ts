@@ -1,5 +1,5 @@
 import type { DateKey, DayLog, Diet, Settings } from './types';
-import { daysBetween, fromKey } from './dates';
+import { daysBetween } from './dates';
 import { maxDiet } from './diet';
 
 export interface Challenge {
@@ -42,19 +42,14 @@ export const CHALLENGES: Challenge[] = [
   c('double-protein', 'Double the protein at one meal', 'Two pieces of chicken instead of one.', 2),
 ];
 
-const PREP: Challenge = c('prep', 'Do your Sunday meal prep', 'One hour now saves four lazy lunches.');
-const WEIGH: Challenge = c('weigh', 'Log your Sunday weigh-in', 'Same morning, before eating. 20 seconds.');
-
 /** Same challenge all day; changes at midnight. Meat ideas never land on a meat-free day. */
 export function challengeFor(date: DateKey, settings: Pick<Settings, 'vegDays' | 'vegEggs'>, day?: Pick<DayLog, 'swaps' | 'challenge'>): Challenge {
   const max = maxDiet(settings, date);
   const pool = CHALLENGES.filter((x) => x.diet <= max);
-  const all = fromKey(date).getDay() === 0 ? [PREP, WEIGH, ...pool] : pool;
   // Once done, keep showing the one you did.
-  const finished = day?.challenge && all.find((x) => x.id === day.challenge);
+  const finished = day?.challenge && pool.find((x) => x.id === day.challenge);
   if (finished) return finished;
   const swaps = day?.swaps ?? 0;
-  if (fromKey(date).getDay() === 0) return all[swaps % all.length];
   const n = daysBetween('2026-01-01', date) * 5 + swaps;
   return pool[((n % pool.length) + pool.length) % pool.length];
 }

@@ -15,7 +15,7 @@ import {
 } from '../lib/logic';
 import { addDays, daysBetween, formatShort, fromKey } from '../lib/dates';
 import type { DateKey } from '../lib/types';
-import { Card, Field, PageHeader, PrimaryButton, SectionLabel, inputClass } from '../components/ui';
+import { Card, Field, IconTile, PageHeader, PrimaryButton, SectionTitle, inputClass } from '../components/ui';
 import { Sheet } from '../components/Sheet';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -80,17 +80,17 @@ export function Progress({ today }: { today: DateKey }) {
   const sorted = [...weighIns].sort((a, b) => (a.date < b.date ? 1 : -1));
 
   return (
-    <div className="pb-6">
+    <div>
       <PageHeader title="Progress" />
 
       {sinceWeighIn >= 7 && !weighedToday && (
-        <Card className="fade-up mb-3 flex items-center gap-3 p-4 ring-1 ring-accent/25">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent/12 text-accent">
-            <CalendarClock size={20} />
-          </span>
+        <Card className="mb-3 flex items-center gap-3.5 p-4">
+          <IconTile color="#6593dd" size={44}>
+            <CalendarClock size={21} />
+          </IconTile>
           <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-bold">{isSunday ? 'It’s weigh-in morning' : 'Time for a weigh-in'}</p>
-            <p className="text-[13px] text-muted">
+            <p className="text-[16px] font-semibold">{isSunday ? 'It’s weigh-in morning' : 'Time for a weigh-in'}</p>
+            <p className="text-[14px] text-muted">
               {weighIns.length ? `Last one was ${sinceWeighIn} days ago.` : 'Log your first one.'} Before eating, same as always.
             </p>
           </div>
@@ -98,17 +98,17 @@ export function Progress({ today }: { today: DateKey }) {
       )}
 
       {notMoving && (
-        <Card className="fade-up mb-3 flex items-start gap-3 bg-orange-soft p-4 ring-1 ring-orange/30">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-orange/15 text-orange">
-            <TrendingDown size={20} />
-          </span>
+        <div className="mb-3 flex items-start gap-3.5 rounded-[26px] bg-orange-soft p-4">
+          <IconTile color="#f97316" size={44}>
+            <TrendingDown size={21} />
+          </IconTile>
           <div>
-            <p className="text-[16px] font-bold text-orange">Not moving?</p>
-            <p className="mt-0.5 text-[14px] leading-relaxed text-orange/85">
+            <p className="text-[16px] font-semibold text-orange-text">Not moving?</p>
+            <p className="mt-0.5 text-[14px] leading-relaxed text-orange-text">
               Weight hasn’t gone up in 2 weeks. Add one more snack or a bigger rice portion.
             </p>
           </div>
-        </Card>
+        </div>
       )}
 
       <div className="grid grid-cols-3 gap-3">
@@ -124,12 +124,12 @@ export function Progress({ today }: { today: DateKey }) {
       <Card className="mt-3 p-4 pb-3">
         <div className="flex items-baseline justify-between">
           <p className="text-[15px] font-semibold text-muted">Weight (lb) vs goal</p>
-          <p className="num text-[13px] text-faint">Goal today {goalNow.toFixed(1)}</p>
+          <p className="num text-[14px] text-faint">Goal today {goalNow.toFixed(1)}</p>
         </div>
         <div className="-mx-2 mt-2 h-52">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart margin={{ top: 8, right: 12, bottom: 0, left: -18 }}>
-              <CartesianGrid stroke="rgb(255 255 255 / 0.05)" vertical={false} />
+              <CartesianGrid stroke="var(--color-line)" vertical={false} />
               <XAxis
                 type="number"
                 dataKey="x"
@@ -138,36 +138,36 @@ export function Progress({ today }: { today: DateKey }) {
                   (_, i, a) => a.length <= 7 || i % Math.ceil(a.length / 6) === 0,
                 )}
                 tickFormatter={(x: number) => `W${Math.round(x / 7)}`}
-                tick={{ fill: '#64748b', fontSize: 11 }}
+                tick={{ fill: 'var(--color-faint)', fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}
               />
               <YAxis
                 domain={[yMin, yTicks[yTicks.length - 1]]}
                 ticks={yTicks}
-                tick={{ fill: '#64748b', fontSize: 11 }}
+                tick={{ fill: 'var(--color-faint)', fontSize: 12 }}
                 axisLine={false}
                 tickLine={false}
                 allowDecimals={false}
                 width={44}
               />
               <Tooltip
-                cursor={{ stroke: 'rgb(255 255 255 / 0.15)' }}
-                contentStyle={{ background: '#1d2530', border: '1px solid rgb(255 255 255 / 0.08)', borderRadius: 12, fontSize: 13 }}
+                cursor={{ stroke: 'var(--color-fill-2)' }}
+                contentStyle={{ background: 'var(--color-card)', color: 'var(--color-ink)', border: '1px solid var(--color-line)', borderRadius: 16, fontSize: 14 }}
                 labelFormatter={(x) => formatShort(addDays(settings.startDate, Number(x)))}
                 formatter={(v, name) => [`${Number(v).toFixed(1)} lb`, name === 'goal' ? 'Goal' : 'Weight']}
               />
-              <Line data={chart.goal} dataKey="goal" stroke="#94a3b8" strokeWidth={2} strokeDasharray="5 6" dot={false} isAnimationActive={false} />
+              <Line data={chart.goal} dataKey="goal" stroke="var(--color-faint)" strokeWidth={2} strokeDasharray="5 6" dot={false} isAnimationActive={false} />
               <Line
                 data={chart.actual}
                 dataKey="weight"
-                stroke="#22c55e"
+                stroke="var(--color-accent)"
                 strokeWidth={3}
-                dot={{ r: 3, fill: '#22c55e', strokeWidth: 0 }}
+                dot={{ r: 3, fill: 'var(--color-accent)', strokeWidth: 0 }}
                 activeDot={{ r: 5 }}
                 animationDuration={700}
               />
-              {lastPoint && <ReferenceDot x={lastPoint.x} y={lastPoint.weight} r={6} fill="#22c55e" stroke="#0b0f14" strokeWidth={3} />}
+              {lastPoint && <ReferenceDot x={lastPoint.x} y={lastPoint.weight} r={6} fill="var(--color-accent)" stroke="var(--color-card)" strokeWidth={3} />}
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -177,7 +177,7 @@ export function Progress({ today }: { today: DateKey }) {
           ) : (
             <>
               Avg{' '}
-              <span className={stats.avgPerWeek >= settings.weeklyGainGoal * 0.8 ? 'font-semibold text-accent' : 'font-semibold text-ink'}>
+              <span className={stats.avgPerWeek >= settings.weeklyGainGoal * 0.8 ? 'font-semibold text-accent-text' : 'font-semibold text-ink'}>
                 {stats.avgPerWeek > 0 ? '+' : ''}
                 {stats.avgPerWeek.toFixed(2)} lb
               </span>{' '}
@@ -191,8 +191,8 @@ export function Progress({ today }: { today: DateKey }) {
         <Scale size={20} /> Log weekly weigh-in
       </PrimaryButton>
 
-      <SectionLabel>Consistency</SectionLabel>
-      <Card className="p-4">
+      <SectionTitle>Consistency</SectionTitle>
+      <Card className="p-5">
         <div className="grid grid-cols-7 gap-2 pb-2">
           {DAY_LETTERS.map((d, i) => (
             <span key={i} className="text-center text-[12px] font-semibold text-faint">
@@ -207,28 +207,28 @@ export function Progress({ today }: { today: DateKey }) {
                 <div
                   key={c.date}
                   title={`${formatShort(c.date)}: ${c.state}`}
-                  className={`aspect-square rounded-[10px] ${
+                  className={`aspect-square rounded-[13px] ${
                     c.state === 'done'
                       ? 'bg-accent'
                       : c.state === 'today'
-                        ? 'bg-orange/20 ring-2 ring-orange ring-inset'
+                        ? 'bg-orange-soft ring-2 ring-orange ring-inset'
                         : c.state === 'missed'
-                          ? 'bg-white/10'
-                          : 'bg-white/[0.03]'
+                          ? 'bg-track'
+                          : 'border border-dashed border-line'
                   }`}
                 />
               ))}
             </div>
           ))}
         </div>
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
+        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
           <Legend className="bg-accent" label="All meals + smoothie" />
-          <Legend className="bg-orange/20 ring-2 ring-orange ring-inset" label="Today" />
-          <Legend className="bg-white/10" label="Missed" />
+          <Legend className="bg-orange-soft ring-2 ring-orange ring-inset" label="Today" />
+          <Legend className="bg-track" label="Not finished" />
         </div>
       </Card>
 
-      <SectionLabel>Eggs per week</SectionLabel>
+      <SectionTitle>Eggs per week</SectionTitle>
       <Card className="p-4">
         <div className="flex h-36 items-end gap-2.5">
           {eggs.map((w, i) => {
@@ -237,26 +237,26 @@ export function Progress({ today }: { today: DateKey }) {
             const current = i === eggs.length - 1;
             return (
               <div key={w.weekOf} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                <span className={`num text-[12px] font-bold ${hit ? 'text-accent' : 'text-muted'}`}>{w.total}</span>
-                <div className="relative w-full flex-1 overflow-hidden rounded-lg bg-white/[0.05]">
+                <span className={`num text-[12px] font-bold ${hit ? 'text-accent-text' : 'text-muted'}`}>{w.total}</span>
+                <div className="relative w-full flex-1 overflow-hidden rounded-lg bg-soft">
                   <div
-                    className={`absolute inset-x-0 bottom-0 rounded-lg ${hit ? 'bg-accent' : current ? 'bg-accent/60' : 'bg-white/25'}`}
+                    className={`absolute inset-x-0 bottom-0 rounded-lg ${hit ? 'bg-accent' : current ? 'bg-accent/60' : 'bg-fill-2'}`}
                     style={{ height: `${pct * 100}%`, transition: 'height 600ms var(--ease-out-quint)' }}
                   />
                 </div>
-                <span className={`text-[11px] ${current ? 'font-semibold text-ink' : 'text-faint'}`}>
+                <span className={`text-[12px] ${current ? 'font-semibold text-ink' : 'text-faint'}`}>
                   {current ? 'Now' : formatShort(w.weekOf).replace(/\.$/, '')}
                 </span>
               </div>
             );
           })}
         </div>
-        <p className="mt-3 text-[13px] text-muted">Goal: {settings.eggGoalWeek} eggs a week (Mon to Sun)</p>
+        <p className="mt-3 text-[14px] text-muted">Goal: {settings.eggGoalWeek} eggs a week (Mon to Sun)</p>
       </Card>
 
       {sorted.length > 0 && (
         <>
-          <SectionLabel>Weigh-ins</SectionLabel>
+          <SectionTitle>Weigh-ins</SectionTitle>
           <Card className="divide-y divide-line overflow-hidden">
             {sorted.map((w, i) => {
               const prev = sorted[i + 1]?.weight ?? settings.startWeight;
@@ -264,7 +264,7 @@ export function Progress({ today }: { today: DateKey }) {
               return (
                 <div key={w.id} className="flex items-center gap-3 py-3 pr-2 pl-4">
                   <span className="flex-1 text-[15px] font-medium">{formatShort(w.date)}</span>
-                  <span className={`num text-[13px] font-semibold ${diff > 0 ? 'text-accent' : diff < 0 ? 'text-orange' : 'text-muted'}`}>
+                  <span className={`num text-[14px] font-semibold ${diff > 0 ? 'text-accent-text' : diff < 0 ? 'text-orange-text' : 'text-muted'}`}>
                     {diff > 0 ? '+' : ''}
                     {diff.toFixed(1)}
                   </span>
@@ -272,7 +272,7 @@ export function Progress({ today }: { today: DateKey }) {
                   <button
                     onClick={() => removeWeighIn(w.id)}
                     aria-label={`Delete weigh-in ${formatShort(w.date)}`}
-                    className="press grid size-9 place-items-center rounded-full text-faint active:text-danger"
+                    className="press grid size-11 place-items-center rounded-full text-faint active:text-danger"
                   >
                     <X size={16} />
                   </button>
@@ -295,7 +295,7 @@ export function Progress({ today }: { today: DateKey }) {
               step="0.1"
               min="50"
               max="400"
-              className={`${inputClass} num h-16 text-center text-[32px] font-extrabold`}
+              className={`${inputClass} num h-16 text-center text-[32px] font-bold`}
               autoFocus
               required
             />
@@ -313,8 +313,8 @@ export function Progress({ today }: { today: DateKey }) {
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'green' | 'orange' }) {
   return (
     <Card className="px-3.5 py-3">
-      <p className="text-[13px] font-medium text-muted">{label}</p>
-      <p className={`num mt-0.5 text-[26px] leading-tight font-extrabold ${tone === 'green' ? 'text-accent' : tone === 'orange' ? 'text-orange' : ''}`}>
+      <p className="text-[14px] font-medium text-muted">{label}</p>
+      <p className={`num mt-0.5 text-[26px] leading-tight font-bold ${tone === 'green' ? 'text-accent-text' : tone === 'orange' ? 'text-orange-text' : ''}`}>
         {value}
       </p>
     </Card>

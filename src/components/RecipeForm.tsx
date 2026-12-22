@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Sheet } from './Sheet';
-import { Field, PrimaryButton, inputClass } from './ui';
+import { Chip, Field, PrimaryButton, inputClass } from './ui';
 import { CATEGORIES } from '../lib/seed';
 import { uid } from '../lib/id';
 import type { Recipe, RecipeCategory } from '../lib/types';
 
+const COLOR_NAMES = ['Green', 'Orange', 'Blue', 'Purple', 'Pink', 'Yellow', 'Teal', 'Red'];
 const COLORS = ['#22C55E', '#F97316', '#3B82F6', '#A855F7', '#EC4899', '#EAB308', '#14B8A6', '#EF4444'];
 
 interface Props {
@@ -20,6 +21,8 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
   const [category, setCategory] = useState<RecipeCategory>(defaultCategory);
   const [calories, setCalories] = useState('');
   const [protein, setProtein] = useState('');
+  const [carbs, setCarbs] = useState('');
+  const [fat, setFat] = useState('');
   const [prep, setPrep] = useState('10');
   const [ingredients, setIngredients] = useState('');
   const [steps, setSteps] = useState('');
@@ -32,6 +35,8 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
     setCategory(recipe?.category ?? defaultCategory);
     setCalories(recipe ? String(recipe.calories) : '');
     setProtein(recipe ? String(recipe.protein) : '');
+    setCarbs(recipe?.carbs === undefined ? '' : String(recipe.carbs));
+    setFat(recipe?.fat === undefined ? '' : String(recipe.fat));
     setPrep(recipe ? String(recipe.prepMinutes) : '10');
     setIngredients(recipe?.ingredients.join('\n') ?? '');
     setSteps(recipe?.steps.join('\n') ?? '');
@@ -44,12 +49,20 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const grams = (v: string) => Math.max(0, Math.round((Number(v) || 0) * 10) / 10);
+    const sameFood = recipe && ingredients === recipe.ingredients.join('\n') && name.trim() === recipe.name;
     onSave({
       id: recipe?.id ?? uid(),
       name: name.trim(),
       category,
       calories: Math.max(0, Math.round(Number(calories) || 0)),
-      protein: Math.max(0, Math.round((Number(protein) || 0) * 10) / 10),
+      protein: grams(protein),
+      carbs: carbs === '' ? undefined : grams(carbs),
+      fat: fat === '' ? undefined : grams(fat),
+      // New ingredients: work out meat/egg again. Same ones: keep what we know.
+      diet: sameFood ? recipe.diet : undefined,
+      eggs: sameFood ? recipe.eggs : undefined,
+      tags: recipe?.tags,
       prepMinutes: Math.max(0, Math.round(Number(prep) || 0)),
       ingredients: lines(ingredients),
       steps: lines(steps),
@@ -76,25 +89,24 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
         <Field label="Category" group>
           <div className="flex flex-wrap gap-2">
             {CATEGORIES.map((c) => (
-              <button
-                type="button"
-                key={c.id}
-                onClick={() => setCategory(c.id)}
-                className={`press rounded-full px-3.5 py-2 text-[14px] font-semibold ${
-                  category === c.id ? 'bg-accent text-accent-ink' : 'bg-white/[0.06]'
-                }`}
-              >
+              <Chip key={c.id} active={category === c.id} onClick={() => setCategory(c.id)}>
                 {c.label}
-              </button>
+              </Chip>
             ))}
           </div>
         </Field>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-2 gap-3">
           <Field label="Calories">
             <input value={calories} onChange={(e) => setCalories(e.target.value)} type="number" inputMode="numeric" min="0" className={`${inputClass} num`} placeholder="0" />
           </Field>
           <Field label="Protein g">
             <input value={protein} onChange={(e) => setProtein(e.target.value)} type="number" inputMode="decimal" min="0" step="0.1" className={`${inputClass} num`} placeholder="0" />
+          </Field>
+          <Field label="Carbs g (optional)">
+            <input value={carbs} onChange={(e) => setCarbs(e.target.value)} type="number" inputMode="decimal" min="0" step="0.1" className={`${inputClass} num`} />
+          </Field>
+          <Field label="Fat g (optional)">
+            <input value={fat} onChange={(e) => setFat(e.target.value)} type="number" inputMode="decimal" min="0" step="0.1" className={`${inputClass} num`} />
           </Field>
           <Field label="Minutes">
             <input value={prep} onChange={(e) => setPrep(e.target.value)} type="number" inputMode="numeric" min="0" className={`${inputClass} num`} />
@@ -110,14 +122,15 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
           <input value={tip} onChange={(e) => setTip(e.target.value)} className={inputClass} />
         </Field>
         <Field label="Colour" group>
-          <div className="flex gap-2.5">
-            {COLORS.map((c) => (
+          <div className="flex flex-wrap gap-2.5">
+            {COLORS.map((c, i) => (
               <button
                 type="button"
                 key={c}
                 onClick={() => setColor(c)}
-                aria-label={`Colour ${c}`}
-                className={`press size-9 rounded-full ${color === c ? 'ring-2 ring-white ring-offset-2 ring-offset-[#161d26]' : ''}`}
+                aria-label={COLOR_NAMES[i]}
+                aria-pressed={color === c}
+                className={`press size-11 rounded-full ${color === c ? 'ring-2 ring-ink ring-offset-2 ring-offset-card' : ''}`}
                 style={{ background: c }}
               />
             ))}

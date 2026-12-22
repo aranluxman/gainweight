@@ -1,178 +1,357 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
-import { Sheet } from './Sheet';
-import { Field, IconTile, PrimaryButton, inputClass } from './ui';
-import { RecipeIcon } from './RecipeIcon';
-import { MEALS } from '../lib/seed';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, Clock, Leaf, Minus, PencilLine, Plus, Refrigerator, Search, Star, Trash2, X } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
+import { MEALS, mealForCategory, mealForHour } from '../lib/seed';
+import { nutritionFor, normal, searchFoods, useFoodDb, type DbFood } from '../lib/foods';
+import { dietOf, maxDiet as maxDietOn } from '../lib/diet';
+import { inFridge } from '../lib/prep';
+import { recentFoods, round1 } from '../lib/logic';
+import { formatShort } from '../lib/dates';
 import { uid } from '../lib/id';
-import type { DateKey, MealId } from '../lib/types';
-
-type Mode = 'foods' | 'recipes' | 'custom';
+import type { DateKey, Food, FoodEntry, FridgeItem, MealId, Nutrition } from '../lib/types';
+import { Sheet } from './Sheet';
+import { FoodIcon, MealIcon, RecipeTile } from './FoodIcon';
+import { Chip, Field, IconTile, PrimaryButton, SecondaryButton, Toggle, inputClass } from './ui';
 
 interface Props {
   open: boolean;
   onClose: () => void;
   date: DateKey;
-  initialMeal: MealId;
+  today: DateKey;
+  /** Preselected meal; otherwise it guesses from the time. */
+  meal?: MealId;
 }
 
-export function AddFoodSheet({ open, onClose, date, initialMeal }: Props) {
-  const { data, addFood, removeFood, saveFood } = useStore();
+export function AddFoodSheet({ open, onClose, date, today, meal }: Props) {
+  return (
+    <Sheet open={open} onClose={onClose} title={date === today ? 'Add food' : `Add food: ${formatShort(date)}`} tall>
+      <Picker date={date} today={today} initialMeal={meal} />
+    </Sheet>
+  );
+}
+
+const EGG = /^(boiled|fried|scrambled|poached) eggs?$/i;
+const eggsIn = (name: string, grams: number) => (EGG.test(name) ? Math.round(grams / (/scrambled/i.test(name) ? 60 : 50)) || undefined : undefined);
+
+function Picker({ date, today, initialMeal }: { date: DateKey; today: DateKey; initialMeal?: MealId }) {
+  const { data, addFood, eatPortion, deleteFood } = useStore();
   const toast = useToast();
-  const [meal, setMeal] = useState<MealId>(initialMeal);
-  const [mode, setMode] = useState<Mode>('foods');
+  const { db, failed } = useFoodDb(true);
+  const [meal, setMeal] = useState<MealId>(initialMeal ?? mealForHour(new Date().getHours()));
   const [query, setQuery] = useState('');
-  const [name, setName] = useState('');
-  const [cal, setCal] = useState('');
-  const [protein, setProtein] = useState('');
-  const [remember, setRemember] = useState(true);
-
+  const [group, setGroup] = useState<number | null>(null);
+  const [picked, setPicked] = useState<DbFood | null>(null);
+  const [custom, setCustom] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const q = useDeferredValue(query);
+  const chips = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (open) {
-      setMeal(initialMeal);
-      setQuery('');
-    }
-  }, [open, initialMeal]);
+    // Bring the picked meal into view without moving the page.
+    const el = chips.current?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (el && chips.current) chips.current.scrollTo({ left: el.offsetLeft - 60, behavior: 'smooth' });
+  }, [meal, picked, custom]);
+  const dayMax = maxDietOn(data.settings, date);
+  const max = showAll ? 2 : dayMax;
+  const label = MEALS.find((m) => m.id === meal)!.short;
 
-  const q = query.trim().toLowerCase();
-  const foods = useMemo(() => data.foods.filter((f) => f.name.toLowerCase().includes(q)), [data.foods, q]);
-  const recipes = useMemo(() => data.recipes.filter((r) => r.name.toLowerCase().includes(q)), [data.recipes, q]);
-  const mealLabel = MEALS.find((m) => m.id === meal)!.short;
-
-  const log = (item: { name: string; calories: number; protein: number }) => {
-    const entry = addFood(date, { meal, name: item.name, calories: item.calories, protein: item.protein });
-    toast({
-      message: `${item.name} added to ${mealLabel}`,
-      action: { label: 'Undo', onClick: () => removeFood(date, entry.id) },
-    });
+  const log = (entry: Omit<FoodEntry, 'id' | 'meal'>, to: MealId = meal) => {
+    const undo = addFood(date, { ...entry, meal: to });
+    const name = MEALS.find((m) => m.id === to)!.short;
+    toast({ message: `${entry.name}: ${entry.calories} cal to ${name}`, action: { label: 'Undo', onClick: undo } });
+  };
+  const logDb = (f: DbFood, grams = f.portions[0][1], portion = f.portions[0][0]) =>
+    log({ name: f.name, portion, ...nutritionFor(f.per100, grams), eggs: eggsIn(f.name, grams) });
+  const eat = (f: FridgeItem) => {
+    const undo = eatPortion(date, f);
+    toast({ message: `${f.name} logged`, action: { label: 'Undo', onClick: undo } });
   };
 
-  const submitCustom = (e: React.FormEvent) => {
-    e.preventDefault();
-    const c = Number(cal);
-    const p = Number(protein || 0);
-    if (!name.trim() || !Number.isFinite(c) || c < 0 || !Number.isFinite(p) || p < 0) return;
-    const item = { name: name.trim(), calories: Math.round(c), protein: Math.round(p * 10) / 10 };
-    log(item);
-    if (remember) saveFood({ id: uid(), ...item });
-    setName('');
-    setCal('');
-    setProtein('');
-    onClose();
-  };
+  const words = normal(q).split(' ').filter(Boolean);
+  const matches = (name: string) => words.every((w) => ` ${normal(name)}`.includes(` ${w}`));
+  const results = useMemo(() => (db ? searchFoods(db, q, { maxDiet: max, group }) : []), [db, q, max, group]);
+  const mine = data.foods.filter((f) => group === null && matches(f.name) && dietOf(f) <= max);
+  const recipes = words.length && group === null ? data.recipes.filter((r) => matches(r.name) && dietOf(r) <= max).slice(0, 4) : [];
+  const fridge = inFridge(data.prep, today).filter((f) => f.diet <= max);
+  const recent = useMemo(() => recentFoods(data.days), [data.days]);
+  const browsing = !words.length && group === null;
+
+  // Best matches, then recipes, then everything else.
+  const top = recipes.length ? results.slice(0, 5) : results;
+  const row = (f: DbFood) => (
+    <Item key={f.name} icon={<FoodIcon group={f.group} />} name={f.name} n={nutritionFor(f.per100, f.portions[0][1])} sub={f.portions[0][0]} onAdd={() => logDb(f)} onOpen={() => setPicked(f)} />
+  );
+
+  if (picked) return <Portion food={picked} label={label} onBack={() => setPicked(null)} onAdd={(g, p) => { logDb(picked, g, p); setPicked(null); }} />;
+  if (custom) return <CustomFood name={query} label={label} onBack={() => setCustom(false)} onAdd={(e) => { log(e); setCustom(false); setQuery(''); }} />;
 
   return (
-    <Sheet open={open} onClose={onClose} title="Add food">
-      <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pb-1">
-        {MEALS.map((m) => (
-          <button
-            key={m.id}
-            onClick={() => setMeal(m.id)}
-            className={`press shrink-0 rounded-full px-4 py-2 text-[14px] font-semibold ${
-              meal === m.id ? 'bg-accent text-accent-ink' : 'bg-white/[0.06] text-ink'
-            }`}
-          >
-            {m.short}
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-3 grid grid-cols-3 rounded-xl bg-white/[0.05] p-1" role="tablist">
-        {(['foods', 'recipes', 'custom'] as Mode[]).map((m) => (
-          <button
-            key={m}
-            role="tab"
-            aria-selected={mode === m}
-            onClick={() => setMode(m)}
-            className={`rounded-lg py-2 text-[14px] font-semibold capitalize transition-colors ${
-              mode === m ? 'bg-white/12 text-ink' : 'text-muted'
-            }`}
-          >
-            {m === 'foods' ? 'Quick add' : m === 'recipes' ? 'Recipes' : 'Custom'}
-          </button>
-        ))}
-      </div>
-
-      {mode !== 'custom' && (
-        <div className="relative mt-3">
-          <Search size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-faint" />
+    <div>
+      <div className="sticky top-0 z-10 -mx-5 bg-[var(--glass-sheet)] px-5 pb-3">
+        <label className="flex h-[52px] items-center gap-3 rounded-full border border-line bg-soft pr-1.5 pl-4 focus-within:border-ink/40">
+          <Search size={20} className="shrink-0 text-muted" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={mode === 'foods' ? 'Search foods' : 'Search recipes'}
-            className={`${inputClass} pl-10`}
             type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            placeholder={db ? `Search ${db.foods.length.toLocaleString('en-CA')} foods` : 'Search foods'}
+            aria-label="Search foods"
+            className="min-w-0 flex-1 bg-transparent text-[16px] outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden"
           />
+          {query && (
+            <button onClick={() => setQuery('')} aria-label="Clear search" className="press grid size-10 place-items-center rounded-full text-muted">
+              <X size={18} />
+            </button>
+          )}
+        </label>
+        <div ref={chips} role="group" className="no-scrollbar relative -mx-5 mt-3 flex gap-2 overflow-x-auto px-5" aria-label="Meal">
+          {MEALS.map((m) => (
+            <Chip key={m.id} active={meal === m.id} onClick={() => setMeal(m.id)}>
+              {m.short}
+            </Chip>
+          ))}
+        </div>
+      </div>
+
+      {dayMax < 2 && (
+        <div className="mb-2 flex items-center gap-3 rounded-[20px] bg-accent-soft px-4 py-3">
+          <Leaf size={18} className="shrink-0 text-accent-text" />
+          <p className="flex-1 text-[14px] leading-snug">
+            <b className="font-semibold">Veggie day.</b> {showAll ? 'Showing everything.' : `Meat and fish${dayMax === 0 ? ' and eggs' : ''} are hidden.`}
+          </p>
+          <button onClick={() => setShowAll(!showAll)} className="press h-10 shrink-0 px-1 text-[14px] font-semibold text-accent-text">
+            {showAll ? 'Hide meat' : 'Show all'}
+          </button>
         </div>
       )}
 
-      {mode === 'foods' && (
-        <ul className="mt-3 divide-y divide-line">
-          {foods.map((f) => (
-            <li key={f.id}>
-              <button onClick={() => log(f)} className="press flex w-full items-center gap-3 py-3 text-left">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[16px] font-semibold">{f.name}</span>
-                  <span className="num block text-[13px] text-muted">
-                    {f.calories} cal · {f.protein} g protein
-                  </span>
-                </span>
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent/15 text-accent">
-                  <Plus size={18} strokeWidth={2.75} />
-                </span>
-              </button>
-            </li>
+      {browsing && fridge.length > 0 && (
+        <List title="In your fridge" icon={Refrigerator}>
+          {fridge.map((f) => (
+            <Item key={f.id} icon={<MealIcon meal={f.meal} />} name={f.name} n={f} sub={`${f.left} left`} onAdd={() => eat(f)} onOpen={() => eat(f)} />
           ))}
-          {!foods.length && <p className="py-6 text-center text-muted">No match. Try Custom.</p>}
-        </ul>
+        </List>
       )}
-
-      {mode === 'recipes' && (
-        <ul className="mt-3 divide-y divide-line">
-          {recipes.map((r) => (
-            <li key={r.id}>
-              <button onClick={() => log(r)} className="press flex w-full items-center gap-3 py-3 text-left">
-                <IconTile color={r.color} size={40}>
-                  <RecipeIcon category={r.category} size={19} />
-                </IconTile>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[16px] font-semibold">{r.name}</span>
-                  <span className="num block text-[13px] text-muted">
-                    {r.calories} cal · {r.protein} g protein
-                  </span>
-                </span>
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent/15 text-accent">
-                  <Plus size={18} strokeWidth={2.75} />
-                </span>
-              </button>
-            </li>
+      {browsing && recent.length > 0 && (
+        <List title="Recent" icon={Clock}>
+          {recent.slice(0, 5).map(({ id, meal: m, ...f }) => (
+            <Item key={id} icon={<MealIcon meal={m} />} name={f.name} n={f} sub={f.portion} onAdd={() => log(f)} onOpen={() => log(f)} />
           ))}
-          {!recipes.length && <p className="py-6 text-center text-muted">No match.</p>}
-        </ul>
+        </List>
       )}
+      {mine.length > 0 && (browsing || words.length > 0) && (
+        <List title="My foods" icon={Star}>
+          {mine.map((f) => (
+            <Item
+              key={f.id}
+              icon={<IconTile color="#22c55e" size={44}><Star size={20} /></IconTile>}
+              name={f.name}
+              n={f}
+              onAdd={() => log({ name: f.name, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat })}
+              onOpen={() => log({ name: f.name, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat })}
+              onDelete={() => deleteFood(f.id)}
+            />
+          ))}
+        </List>
+      )}
+      {db && (
+        <div className="no-scrollbar -mx-5 mt-3 flex gap-2 overflow-x-auto px-5" role="group" aria-label="Food type">
+          <GroupChip active={group === null} onClick={() => setGroup(null)}>All</GroupChip>
+          {db.groups.map((g, i) => (
+            <GroupChip key={g} active={group === i} onClick={() => setGroup(group === i ? null : i)}>{g}</GroupChip>
+          ))}
+        </div>
+      )}
+      {top.length > 0 && <List title={browsing ? 'Easy staples' : words.length ? 'Foods' : db!.groups[group!]}>{top.map(row)}</List>}
+      {recipes.length > 0 && (
+        <List title="Recipes">
+          {recipes.map((r) => {
+            const add = () => log({ name: r.name, calories: r.calories, protein: r.protein, carbs: r.carbs, fat: r.fat, eggs: r.eggs, portion: 'Recipe' }, initialMeal ? meal : mealForCategory(r.category, new Date().getHours()));
+            return <Item key={r.id} icon={<RecipeTile category={r.category} color={r.color} size={44} />} name={r.name} n={r} onAdd={add} onOpen={add} />;
+          })}
+        </List>
+      )}
+      {results.length > top.length && <List title="More foods">{results.slice(top.length).map(row)}</List>}
+      {!db && <p className="py-10 text-center text-[15px] text-muted">{failed ? 'Couldn’t load the food list. Connect to the internet once and reopen this.' : 'Loading foods…'}</p>}
+      {db && words.length > 0 && !results.length && !mine.length && !recipes.length && (
+        <p className="pt-8 pb-2 text-center text-[15px] text-muted">
+          Nothing called “{query.trim()}”{max < 2 ? ' without meat' : ''}. Add it once and it’s saved.
+        </p>
+      )}
+      <SecondaryButton className="mt-4 w-full" onClick={() => setCustom(true)}>
+        <PencilLine size={18} /> {query.trim() ? `Add “${query.trim().slice(0, 24)}” myself` : 'Add my own food'}
+      </SecondaryButton>
+    </div>
+  );
+}
 
-      {mode === 'custom' && (
-        <form onSubmit={submitCustom} className="mt-4 space-y-4">
-          <Field label="Food name">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Butter chicken + rice" className={inputClass} required />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Calories">
-              <input value={cal} onChange={(e) => setCal(e.target.value)} inputMode="numeric" type="number" min="0" placeholder="0" className={`${inputClass} num`} required />
-            </Field>
-            <Field label="Protein (g)">
-              <input value={protein} onChange={(e) => setProtein(e.target.value)} inputMode="decimal" type="number" min="0" step="0.1" placeholder="0" className={`${inputClass} num`} />
-            </Field>
-          </div>
-          <label className="flex items-center gap-3 py-1 text-[15px]">
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-5 accent-[var(--color-accent)]" />
-            Save to my quick add list
-          </label>
-          <PrimaryButton type="submit">Add to {mealLabel}</PrimaryButton>
-        </form>
+function GroupChip({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) {
+  return (
+    <button onClick={onClick} aria-pressed={active} className={`press h-11 shrink-0 px-2 text-[14px] whitespace-nowrap ${active ? 'font-semibold text-ink underline decoration-2 underline-offset-8' : 'font-medium text-muted'}`}>
+      {children}
+    </button>
+  );
+}
+
+function List({ title, icon: Icon, children }: { title: string; icon?: typeof Clock; children: React.ReactNode }) {
+  return (
+    <section className="mt-3">
+      <h3 className="flex items-center gap-1.5 text-[14px] font-medium text-muted">
+        {Icon && <Icon size={15} />} {title}
+      </h3>
+      <ul className="divide-y divide-line">{children}</ul>
+    </section>
+  );
+}
+
+function Item({ icon, name, n, sub, onAdd, onOpen, onDelete }: { icon: React.ReactNode; name: string; n: Nutrition; sub?: string; onAdd: () => void; onOpen: () => void; onDelete?: () => void }) {
+  return (
+    <li className="flex items-center gap-1">
+      <button onClick={onOpen} className="flex min-h-[68px] min-w-0 flex-1 items-center gap-3 py-2 text-left active:opacity-60">
+        {icon}
+        <span className="min-w-0">
+          <span className="line-clamp-2 text-[16px] leading-snug font-medium">{name}</span>
+          <span className="num mt-0.5 block truncate text-[14px] text-muted">
+            {Math.round(n.calories)} cal · {round1(n.protein)} g protein{sub ? ` · ${sub}` : ''}
+          </span>
+        </span>
+      </button>
+      {onDelete && (
+        <button onClick={onDelete} aria-label={`Delete ${name}`} className="press grid size-11 shrink-0 place-items-center rounded-full text-faint">
+          <Trash2 size={17} />
+        </button>
       )}
-    </Sheet>
+      <button onClick={onAdd} aria-label={`Add ${name}`} className="press grid size-11 shrink-0 place-items-center rounded-full bg-fill active:bg-fill-2">
+        <Plus size={20} strokeWidth={2.3} />
+      </button>
+    </li>
+  );
+}
+
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="press -ml-2 flex h-11 items-center gap-1 pr-3 text-[15px] font-semibold text-muted">
+      <ChevronLeft size={20} /> Back
+    </button>
+  );
+}
+
+function Portion({ food, label, onBack, onAdd }: { food: DbFood; label: string; onBack: () => void; onAdd: (grams: number, portion: string) => void }) {
+  const [i, setI] = useState(0);
+  const [qty, setQty] = useState(1);
+  const [name, grams] = food.portions[i];
+  const n = nutritionFor(food.per100, grams * qty);
+  const step = (d: number) => setQty((v) => Math.min(20, Math.max(0.5, v + d)));
+  return (
+    <div className="fade-up">
+      <BackButton onClick={onBack} />
+      <div className="mt-1 flex items-center gap-4">
+        <FoodIcon group={food.group} size={60} />
+        <h3 className="title min-w-0 text-[24px] leading-tight font-bold">{food.name}</h3>
+      </div>
+      <Macros n={n} />
+      <h4 className="mt-6 mb-2 text-[14px] font-medium text-muted">Portion</h4>
+      <div className="flex flex-wrap gap-2">
+        {food.portions.map(([p], k) => (
+          <Chip key={p} active={k === i} onClick={() => setI(k)}>
+            {p}
+          </Chip>
+        ))}
+      </div>
+      <div className="mt-6 flex items-center justify-between">
+        <div>
+          <h4 className="text-[16px] font-semibold">How many?</h4>
+          <p className="num text-[14px] text-muted">{Math.round(grams * qty)} g</p>
+        </div>
+        <Stepper value={qty} onStep={(d) => step(d * 0.5)} label={name} />
+      </div>
+      <PrimaryButton className="mt-7" onClick={() => onAdd(grams * qty, qty === 1 ? name : `${qty} × ${name}`)}>
+        Add to {label}
+      </PrimaryButton>
+    </div>
+  );
+}
+
+export function Stepper({ value, onStep, label }: { value: number; onStep: (dir: 1 | -1) => void; label: string }) {
+  return (
+    <div className="flex items-center gap-1 rounded-full bg-fill p-1">
+      <button type="button" onClick={() => onStep(-1)} aria-label={`Less: ${label}`} className="press grid size-11 place-items-center rounded-full bg-card">
+        <Minus size={20} strokeWidth={2.4} />
+      </button>
+      <span className="num w-12 text-center text-[20px] font-bold" aria-live="polite">{value}</span>
+      <button type="button" onClick={() => onStep(1)} aria-label={`More: ${label}`} className="press grid size-11 place-items-center rounded-full bg-card">
+        <Plus size={20} strokeWidth={2.4} />
+      </button>
+    </div>
+  );
+}
+
+export function Macros({ n }: { n: Nutrition }) {
+  const cells: [string, string, string][] = [
+    ['Calories', String(Math.round(n.calories)), 'var(--color-ink)'],
+    ['Protein', `${Math.round(n.protein)}g`, 'var(--color-protein)'],
+    ['Carbs', n.carbs === undefined ? '–' : `${Math.round(n.carbs)}g`, 'var(--color-carbs)'],
+    ['Fat', n.fat === undefined ? '–' : `${Math.round(n.fat)}g`, 'var(--color-fat)'],
+  ];
+  return (
+    <dl className="mt-5 grid grid-cols-4 gap-2">
+      {cells.map(([k, v, c]) => (
+        <div key={k} className="rounded-[18px] bg-soft px-3 py-3">
+          <span aria-hidden className="mb-2 block h-1 w-6 rounded-full" style={{ background: c }} />
+          <dd className="num text-[20px] leading-none font-bold">{v}</dd>
+          <dt className="mt-1.5 text-[13px] text-muted">{k}</dt>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function CustomFood({ name: initial, label, onBack, onAdd }: { name: string; label: string; onBack: () => void; onAdd: (e: Omit<FoodEntry, 'id' | 'meal'>) => void }) {
+  const { saveFood } = useStore();
+  const [name, setName] = useState(initial.trim());
+  const [v, setV] = useState({ calories: '', protein: '', carbs: '', fat: '' });
+  const [keep, setKeep] = useState(true);
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => first.current?.focus({ preventScroll: true }), []);
+  const num = (s: string) => Math.max(0, round1(Number(s) || 0));
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !num(v.calories)) return;
+    const food: Omit<Food, 'id'> = {
+      name: name.trim(),
+      calories: Math.min(5000, Math.round(num(v.calories))),
+      protein: num(v.protein),
+      ...(v.carbs ? { carbs: num(v.carbs) } : {}),
+      ...(v.fat ? { fat: num(v.fat) } : {}),
+    };
+    if (keep) saveFood({ ...food, id: uid() });
+    onAdd(food);
+  };
+  const field = (key: keyof typeof v, title: string, required = false) => (
+    <Field label={title}>
+      <input value={v[key]} onChange={(e) => setV({ ...v, [key]: e.target.value })} type="number" inputMode="decimal" min={required ? 1 : 0} step="any" required={required} placeholder={required ? '' : '0'} className={`${inputClass} num`} />
+    </Field>
+  );
+  return (
+    <form onSubmit={submit} className="fade-up space-y-4">
+      <BackButton onClick={onBack} />
+      <Field label="Name">
+        <input ref={first} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="e.g. Amma’s chicken curry" required />
+      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        {field('calories', 'Calories', true)}
+        {field('protein', 'Protein (g)')}
+        {field('carbs', 'Carbs (g), optional')}
+        {field('fat', 'Fat (g), optional')}
+      </div>
+      <div className="flex items-center gap-3">
+        <span className="flex-1 text-[15px]">Save to My foods</span>
+        <Toggle label="Save to My foods" checked={keep} onChange={setKeep} />
+      </div>
+      <PrimaryButton type="submit">Add to {label}</PrimaryButton>
+    </form>
   );
 }

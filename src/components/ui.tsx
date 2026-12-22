@@ -1,58 +1,100 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronRight, Leaf, type LucideIcon } from 'lucide-react';
 
 export function Card({ className = '', children }: { className?: string; children: ReactNode }) {
-  return <div className={`rounded-2xl bg-card shadow-[0_1px_0_rgb(255_255_255/0.04)_inset,0_8px_24px_rgb(0_0_0/0.25)] ${className}`}>{children}</div>;
+  return <div className={`card ${className}`}>{children}</div>;
 }
 
 export function PageHeader({ title, right }: { title: string; right?: ReactNode }) {
   return (
-    <header className="flex items-end justify-between gap-3 pt-6 pb-4">
-      <h1 className="title text-[34px] font-extrabold">{title}</h1>
+    <header className="flex min-h-[76px] items-end justify-between gap-3 pt-5 pb-4">
+      <h1 className="title text-[32px] font-bold">{title}</h1>
       {right}
     </header>
   );
 }
 
-export function SectionLabel({ children, right }: { children: ReactNode; right?: ReactNode }) {
+export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="mt-7 mb-2.5 flex items-center justify-between px-1">
-      <h2 className="text-[13px] font-semibold tracking-[0.06em] text-muted uppercase">{children}</h2>
+    <div className="mt-8 mb-3 flex min-h-7 items-center justify-between gap-3 px-1">
+      <h2 className="text-[20px] font-bold tracking-[-0.02em]">{children}</h2>
       {right}
     </div>
   );
 }
 
-export function Ring({ value, size = 76, stroke = 9 }: { value: number; size?: number; stroke?: number }) {
+/** Small grey heading over a grouped list. */
+export function GroupLabel({ children }: { children: ReactNode }) {
+  return <h2 className="mt-7 mb-2 px-1 text-[15px] font-medium text-muted">{children}</h2>;
+}
+
+/** Counts from the number on screen to the new one, so you see the change happen. */
+export function Num({ value, decimals = 0 }: { value: number; decimals?: number }) {
+  const [shown, setShown] = useState(value);
+  const live = useRef(value);
+  useEffect(() => {
+    const from = live.current;
+    if (from === value) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      live.current = value;
+      setShown(value);
+      return;
+    }
+    const t0 = performance.now();
+    let raf = requestAnimationFrame(function step(t) {
+      const p = Math.min(1, Math.max(0, (t - t0) / 550));
+      live.current = from + (value - from) * (1 - (1 - p) ** 4);
+      setShown(live.current);
+      if (p < 1) raf = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+  return <>{shown.toLocaleString('en-CA', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</>;
+}
+
+export function Ring({
+  value,
+  size = 76,
+  stroke = 9,
+  color = 'var(--color-accent)',
+  children,
+}: {
+  value: number;
+  size?: number;
+  stroke?: number;
+  color?: string;
+  children?: ReactNode;
+}) {
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const pct = Math.max(0, Math.min(1, value));
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgb(255 255 255 / 0.08)" strokeWidth={stroke} />
-      <circle
-        cx={size / 2}
-        cy={size / 2}
-        r={r}
-        fill="none"
-        stroke="var(--color-accent)"
-        strokeWidth={stroke}
-        strokeLinecap="round"
-        strokeDasharray={c}
-        strokeDashoffset={c * (1 - pct)}
-        style={{ transition: 'stroke-dashoffset 700ms var(--ease-out-quint)' }}
-      />
-    </svg>
+    <div className="relative grid shrink-0 place-items-center" style={{ width: size, height: size }}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-track)" strokeWidth={stroke} />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - pct)}
+          style={{ transition: 'stroke-dashoffset 700ms var(--ease-out-quint), opacity 200ms', opacity: pct > 0 ? 1 : 0 }}
+        />
+      </svg>
+      {children}
+    </div>
   );
 }
 
 export function Bar({ value, color = 'var(--color-accent)', className = '' }: { value: number; color?: string; className?: string }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
   return (
-    <div className={`h-2.5 overflow-hidden rounded-full bg-white/8 ${className}`}>
-      <div
-        className="h-full rounded-full"
-        style={{ width: `${pct}%`, background: color, transition: 'width 700ms var(--ease-out-quint)' }}
-      />
+    <div className={`h-2 overflow-hidden rounded-full bg-track ${className}`}>
+      <div className="h-full rounded-full" style={{ width: `${pct}%`, background: color, transition: 'width 700ms var(--ease-out-quint)' }} />
     </div>
   );
 }
@@ -61,68 +103,45 @@ export function Field({ label, hint, group, children }: { label: string; hint?: 
   if (group) {
     return (
       <div role="group" aria-label={label}>
-        <span className="mb-1.5 block text-[13px] font-semibold text-muted">{label}</span>
+        <span className="mb-1.5 block text-[14px] font-medium text-muted">{label}</span>
         {children}
       </div>
     );
   }
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[13px] font-semibold text-muted">{label}</span>
+      <span className="mb-1.5 block text-[14px] font-medium text-muted">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-[12px] text-faint">{hint}</span>}
+      {hint && <span className="mt-1 block text-[13px] text-faint">{hint}</span>}
     </label>
   );
 }
 
 export const inputClass =
-  'w-full rounded-xl border border-line bg-white/[0.04] px-3.5 py-3 text-[16px] text-ink placeholder:text-faint outline-none focus:border-accent/60 focus:bg-white/[0.06]';
+  'w-full rounded-2xl border border-line bg-soft px-4 py-3 text-[16px] text-ink placeholder:text-faint outline-none focus:border-ink/40';
 
 export function PrimaryButton({
   children,
   onClick,
-  tone = 'green',
+  tone = 'solid',
   type = 'button',
   disabled,
   className = '',
 }: {
   children: ReactNode;
   onClick?: () => void;
-  tone?: 'green' | 'orange';
+  tone?: 'solid' | 'orange';
   type?: 'button' | 'submit';
   disabled?: boolean;
   className?: string;
 }) {
-  const bg = tone === 'green' ? 'bg-accent text-accent-ink' : 'bg-orange text-[#2a1203]';
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled}
-      className={`press flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-[17px] font-bold disabled:opacity-40 ${bg} ${className}`}
-    >
-      {children}
-    </button>
-  );
-}
-
-export function SecondaryButton({
-  children,
-  onClick,
-  className = '',
-  danger,
-}: {
-  children: ReactNode;
-  onClick?: () => void;
-  className?: string;
-  danger?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`press flex h-12 items-center justify-center gap-2 rounded-2xl bg-white/[0.06] px-4 text-[15px] font-semibold active:bg-white/10 ${
-        danger ? 'text-danger' : 'text-ink'
+      className={`press flex h-14 w-full items-center justify-center gap-2 rounded-full text-[17px] font-semibold disabled:opacity-40 ${
+        tone === 'solid' ? 'bg-solid text-on-solid' : 'bg-orange text-orange-ink'
       } ${className}`}
     >
       {children}
@@ -130,20 +149,121 @@ export function SecondaryButton({
   );
 }
 
-/** Coloured tile used as the recipe "photo". */
-export function IconTile({ color, children, size = 52 }: { color: string; children: ReactNode; size?: number }) {
+export function SecondaryButton({ children, onClick, className = '', danger }: { children: ReactNode; onClick?: () => void; className?: string; danger?: boolean }) {
   return (
-    <div
-      className="grid shrink-0 place-items-center rounded-[14px]"
+    <button
+      type="button"
+      onClick={onClick}
+      className={`press flex h-12 items-center justify-center gap-2 rounded-full bg-fill px-5 text-[15px] font-semibold active:bg-fill-2 ${danger ? 'text-danger' : 'text-ink'} ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Icon on a soft tint of its own colour. */
+export function IconTile({ color, children, size = 48, round }: { color: string; children: ReactNode; size?: number; round?: boolean }) {
+  return (
+    <span
+      className="grid shrink-0 place-items-center"
       style={{
         width: size,
         height: size,
-        background: `linear-gradient(145deg, ${color}, color-mix(in srgb, ${color} 70%, black))`,
-        boxShadow: `inset 0 1px 0 rgb(255 255 255 / 0.25), 0 6px 16px color-mix(in srgb, ${color} 30%, transparent)`,
-        color: 'white',
+        borderRadius: round ? 999 : size * 0.32,
+        background: `color-mix(in srgb, ${color} 14%, var(--card))`,
+        color: `color-mix(in srgb, ${color} 82%, var(--ink))`,
       }}
     >
       {children}
+    </span>
+  );
+}
+
+export function Chip({ active, onClick, children, role }: { active: boolean; onClick: () => void; children: ReactNode; role?: 'tab' }) {
+  return (
+    <button
+      type="button"
+      role={role}
+      aria-selected={role === 'tab' ? active : undefined}
+      aria-pressed={role ? undefined : active}
+      onClick={onClick}
+      className={`press flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[15px] font-medium whitespace-nowrap ${
+        active ? 'border-transparent bg-solid text-on-solid' : 'border-line bg-card text-ink'
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void; label: string }) {
+  const i = options.findIndex((o) => o.id === value);
+  return (
+    <div role="tablist" aria-label={label} className="relative flex rounded-full bg-fill p-1">
+      <span
+        aria-hidden
+        className="absolute inset-y-1 left-1 rounded-full bg-thumb shadow-[0_1px_3px_rgb(0_0_0/0.14)]"
+        style={{ width: `calc((100% - 8px) / ${options.length})`, transform: `translateX(${i * 100}%)`, transition: 'transform 320ms var(--ease-out-quint)' }}
+      />
+      {options.map((o) => (
+        <button
+          key={o.id}
+          role="tab"
+          aria-selected={o.id === value}
+          onClick={() => onChange(o.id)}
+          className={`relative h-10 flex-1 rounded-full text-[15px] font-semibold ${o.id === value ? 'text-ink' : 'text-muted'}`}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
+  );
+}
+
+export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className="-my-2 grid h-12 w-[52px] shrink-0 place-items-center"
+    >
+      <span className={`relative h-[31px] w-[51px] rounded-full transition-colors duration-200 ${checked ? 'bg-accent' : 'bg-fill-2'}`}>
+        <span
+          className="absolute top-[2px] left-[2px] size-[27px] rounded-full bg-white shadow-md"
+          style={{ transform: checked ? 'translateX(20px)' : 'none', transition: 'transform 300ms cubic-bezier(0.32,0.72,0,1)' }}
+        />
+      </span>
+    </button>
+  );
+}
+
+/** One line in a grouped settings card. */
+export function Row({ icon: Icon, label, value, onClick, right, danger }: { icon: LucideIcon; label: string; value?: ReactNode; onClick?: () => void; right?: ReactNode; danger?: boolean }) {
+  const body = (
+    <>
+      <Icon size={21} strokeWidth={1.9} className={`shrink-0 ${danger ? 'text-danger' : 'text-ink'}`} />
+      <span className={`min-w-0 flex-1 text-[16px] ${danger ? 'text-danger' : ''}`}>{label}</span>
+      {value !== undefined && <span className="num shrink-0 text-[15px] text-muted">{value}</span>}
+      {right ?? (onClick && <ChevronRight size={18} className="shrink-0 text-faint" />)}
+    </>
+  );
+  const cls = 'flex min-h-[56px] w-full items-center gap-3.5 px-4 text-left';
+  return onClick ? (
+    <button type="button" onClick={onClick} className={`${cls} active:bg-fill`}>
+      {body}
+    </button>
+  ) : (
+    <div className={cls}>{body}</div>
+  );
+}
+
+export function VegTag({ label = 'Veggie' }: { label?: string }) {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[12px] font-semibold text-accent-text">
+      <Leaf size={12} strokeWidth={2.4} /> {label}
+    </span>
   );
 }

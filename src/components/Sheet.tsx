@@ -8,13 +8,20 @@ interface Props {
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  /** Fixed full height, so search results don't make the sheet jump. */
+  tall?: boolean;
 }
 
 /** Apple's momentum projection: where a flick would come to rest. */
 const project = (v: number, d = 0.998) => ((v / 1000) * d) / (1 - d);
 const rubberband = (x: number, dim: number, c = 0.55) => (x * dim * c) / (dim + c * Math.abs(x));
 
-export function Sheet({ open, onClose, title, children, footer }: Props) {
+/** Open sheets, top one last: Esc only closes the top one. */
+const stack: object[] = [];
+
+export function Sheet({ open, onClose, title, children, footer, tall }: Props) {
+  const close = useRef(onClose);
+  close.current = onClose;
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
@@ -34,16 +41,20 @@ export function Sheet({ open, onClose, title, children, footer }: Props) {
 
   useEffect(() => {
     if (!open) return;
-    const prev = document.body.style.overflow;
+    const me = {};
+    stack.push(me);
     document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && stack.at(-1) === me && close.current();
     window.addEventListener('keydown', onKey);
-    panel.current?.focus({ preventScroll: true });
+    const back = document.activeElement as HTMLElement | null;
+    if (!panel.current?.contains(back)) panel.current?.focus({ preventScroll: true });
     return () => {
-      document.body.style.overflow = prev;
+      stack.splice(stack.indexOf(me), 1);
+      if (!stack.length) document.body.style.overflow = '';
       window.removeEventListener('keydown', onKey);
+      back?.focus?.({ preventScroll: true });
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!mounted) return null;
 
@@ -85,7 +96,7 @@ export function Sheet({ open, onClose, title, children, footer }: Props) {
   return createPortal(
     <div className="fixed inset-0 z-50" role="presentation">
       <div
-        className={`absolute inset-0 bg-black/55 transition-opacity duration-300 ${shown ? 'opacity-100' : 'opacity-0'}`}
+        className={`absolute inset-0 bg-black/45 transition-opacity duration-300 ${shown ? 'opacity-100' : 'opacity-0'}`}
         onClick={onClose}
       />
       <div
@@ -94,7 +105,7 @@ export function Sheet({ open, onClose, title, children, footer }: Props) {
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={`glass-sheet absolute inset-x-0 bottom-0 mx-auto flex max-h-[92dvh] w-full max-w-[520px] flex-col rounded-t-[28px] outline-none transition-transform duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
+        className={`glass-sheet absolute inset-x-0 bottom-0 mx-auto flex ${tall ? 'h-[93dvh]' : 'max-h-[93dvh]'} w-full max-w-[520px] flex-col rounded-t-[32px] outline-none transition-transform duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
           shown ? 'translate-y-0' : 'translate-y-full'
         }`}
       >
@@ -105,13 +116,13 @@ export function Sheet({ open, onClose, title, children, footer }: Props) {
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         >
-          <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-white/20" />
+          <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-fill-2" />
           <div className="flex items-center justify-between gap-3">
             <h2 className="title text-[22px] font-bold">{title}</h2>
             <button
               onClick={onClose}
               aria-label="Close"
-              className="press grid size-9 place-items-center rounded-full bg-white/8 text-muted active:bg-white/15"
+              className="press grid size-11 place-items-center rounded-full bg-fill text-muted active:bg-fill-2"
             >
               <X size={18} strokeWidth={2.5} />
             </button>

@@ -4,7 +4,7 @@ import { challengeFor, CHALLENGES } from './challenges';
 import { guessDiet, isVegDay, maxDiet } from './diet';
 import { nutritionFor, parseDb, searchFoods } from './foods';
 import { badges, bestStreak, dayXp, levelFor, totalXp, XP } from './game';
-import { macroGoals } from './logic';
+import { addEntry, emptyDay, macroGoals, recentFoods, removeEntry } from './logic';
 import { emptyPrep, inFridge, menuFor, PREP_MENUS, prepSunday, stockFridge } from './prep';
 import { defaultSettings, SEED_RECIPES } from './seed';
 import { exportJSON, importJSON, freshData, loadData, setStorageAdapter } from './storage';
@@ -180,5 +180,23 @@ describe('upgrading a v1 save', () => {
     const d = loadData();
     const again = importJSON(exportJSON({ ...d, recipes: d.recipes.filter((r) => r.id !== 'r-one-pot-pasta') }));
     expect(again.recipes.some((r) => r.id === 'r-one-pot-pasta')).toBe(false);
+  });
+});
+
+describe('logging food', () => {
+  const rice = { id: 'r', meal: 'lunch' as const, name: 'Rice', calories: 150, protein: 3 };
+  it('ticks a meal once it is a real one, not for a tiny snack', () => {
+    const small = addEntry(emptyDay(), rice);
+    expect(small.checks.lunch).toBeFalsy();
+    expect(addEntry(small, { ...rice, id: 'r2' }).checks.lunch).toBe(true);
+  });
+  it('moves the egg counter both ways', () => {
+    const d = addEntry(emptyDay(), { ...rice, id: 'e', name: 'Boiled egg', eggs: 3 });
+    expect(d.eggs).toBe(3);
+    expect(removeEntry(d, 'e').eggs).toBe(0);
+  });
+  it('lists recent foods newest first without repeats', () => {
+    const days = { '2026-12-01': addEntry(emptyDay(), rice), '2026-12-02': addEntry(addEntry(emptyDay(), { ...rice, id: 'x' }), { ...rice, id: 'y', name: 'Milk' }) };
+    expect(recentFoods(days).map((f) => f.name)).toEqual(['Milk', 'Rice']);
   });
 });

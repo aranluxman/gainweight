@@ -1,173 +1,164 @@
 import { useMemo, useState } from 'react';
-import { Clock, Pencil, Plus, Shuffle, Trash2, Zap } from 'lucide-react';
+import { Clock, Leaf, Lightbulb, Pencil, Plus, Shuffle, Trash2, Zap } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { CATEGORIES, MEALS, categoriesForHour, mealForCategory } from '../lib/seed';
+import { dietOf, maxDiet } from '../lib/diet';
 import type { DateKey, Recipe, RecipeCategory } from '../lib/types';
-import { Card, IconTile, PageHeader, PrimaryButton, SecondaryButton } from '../components/ui';
-import { RecipeIcon } from '../components/RecipeIcon';
 import { Sheet } from '../components/Sheet';
 import { RecipeForm } from '../components/RecipeForm';
+import { RecipeTile } from '../components/FoodIcon';
+import { Macros } from '../components/AddFoodSheet';
+import { Card, Chip, PrimaryButton, SecondaryButton, VegTag } from '../components/ui';
+
+type Filter = 'quick' | 'no-cook' | 'pantry' | 'veg';
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'quick', label: 'Under 10 min' },
+  { id: 'no-cook', label: 'No cooking' },
+  { id: 'pantry', label: 'From the basement' },
+  { id: 'veg', label: 'Veggie' },
+];
 
 export function Recipes({ today }: { today: DateKey }) {
-  const { data, addFood, removeFood, saveRecipe, deleteRecipe } = useStore();
+  const { data, addFood, saveRecipe, deleteRecipe } = useStore();
   const toast = useToast();
   const [cat, setCat] = useState<RecipeCategory>(() => categoriesForHour(new Date().getHours())[0]);
+  const [filter, setFilter] = useState<Filter | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [hungry, setHungry] = useState(false);
-  const [editing, setEditing] = useState<Recipe | null | 'new'>(null);
+  const [editing, setEditing] = useState<Recipe | 'new' | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const list = useMemo(() => data.recipes.filter((r) => r.category === cat), [data.recipes, cat]);
+  const dayMax = maxDiet(data.settings, today);
+  const max = showAll ? 2 : dayMax;
+  const list = useMemo(
+    () =>
+      data.recipes.filter((r) => {
+        if (r.category !== cat || dietOf(r) > max) return false;
+        if (filter === 'quick') return r.prepMinutes < 10;
+        if (filter === 'veg') return dietOf(r) === 0;
+        return !filter || !!r.tags?.includes(filter);
+      }),
+    [data.recipes, cat, filter, max],
+  );
+  const hidden = data.recipes.filter((r) => r.category === cat && dietOf(r) > dayMax).length;
   const open = data.recipes.find((r) => r.id === openId) ?? null;
-  const tipRecipe = list.find((r) => r.tip && r.category === 'smoothies') ?? null;
 
   const log = (r: Recipe) => {
     const meal = mealForCategory(r.category, new Date().getHours());
-    const entry = addFood(today, { meal, name: r.name, calories: r.calories, protein: r.protein });
-    const label = MEALS.find((m) => m.id === meal)!.short;
-    toast({ message: `Logged to ${label}: ${r.calories} cal`, action: { label: 'Undo', onClick: () => removeFood(today, entry.id) } });
+    const undo = addFood(today, { meal, name: r.name, calories: r.calories, protein: r.protein, carbs: r.carbs, fat: r.fat, eggs: r.eggs, portion: 'Recipe' });
+    toast({ message: `${r.calories} cal to ${MEALS.find((m) => m.id === meal)!.short}`, action: { label: 'Undo', onClick: undo } });
   };
 
   const pickHungry = (excludeId?: string | null) => {
     const cats = categoriesForHour(new Date().getHours());
-    let pool = data.recipes.filter((r) => cats.includes(r.category) && r.calories >= 350);
-    if (!pool.length) pool = data.recipes.filter((r) => r.calories >= 350);
-    if (!pool.length) pool = data.recipes;
+    const allowed = data.recipes.filter((r) => dietOf(r) <= dayMax);
+    let pool = allowed.filter((r) => cats.includes(r.category) && r.calories >= 350);
+    if (!pool.length) pool = allowed;
     if (pool.length > 1 && excludeId) pool = pool.filter((r) => r.id !== excludeId);
     const pick = pool[Math.floor(Math.random() * pool.length)];
     if (pick) {
       setHungry(true);
+      setConfirmDelete(false);
       setOpenId(pick.id);
     }
   };
 
   const closeDetail = () => {
     setOpenId(null);
-    setHungry(false);
     setConfirmDelete(false);
   };
 
   return (
-    <div className="pb-6">
-      <PageHeader
-        title="Recipes"
-        right={
-          <button
-            onClick={() => setEditing('new')}
-            className="press mb-1 flex h-10 items-center gap-1.5 rounded-full bg-card pr-4 pl-3 text-[15px] font-bold text-ink"
-          >
-            <Plus size={18} strokeWidth={3} /> New
-          </button>
-        }
-      />
+    <div>
+      <PrimaryButton tone="orange" onClick={() => pickHungry()}>
+        <Zap size={20} fill="currentColor" strokeWidth={0} /> I’m hungry, pick for me
+      </PrimaryButton>
 
-      <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5" role="tablist">
+      <div className="no-scrollbar -mx-5 mt-5 flex gap-2 overflow-x-auto px-5" role="tablist" aria-label="Meal type">
         {CATEGORIES.map((c) => (
-          <button
-            key={c.id}
-            role="tab"
-            aria-selected={cat === c.id}
-            onClick={() => setCat(c.id)}
-            className={`press shrink-0 rounded-full px-4 py-2.5 text-[15px] font-semibold ${
-              cat === c.id ? 'bg-accent text-accent-ink' : 'bg-card text-ink'
-            }`}
-          >
+          <Chip key={c.id} role="tab" active={cat === c.id} onClick={() => setCat(c.id)}>
             {c.label}
+          </Chip>
+        ))}
+      </div>
+      <div className="no-scrollbar -mx-5 mt-1.5 flex gap-1 overflow-x-auto px-4" role="group" aria-label="Filter">
+        {FILTERS.map((f) => (
+          <button
+            key={f.id}
+            aria-pressed={filter === f.id}
+            onClick={() => setFilter(filter === f.id ? null : f.id)}
+            className={`press h-11 shrink-0 px-2 text-[14px] whitespace-nowrap ${filter === f.id ? 'font-semibold text-ink underline decoration-2 underline-offset-8' : 'font-medium text-muted'}`}
+          >
+            {f.label}
           </button>
         ))}
       </div>
 
-      <PrimaryButton tone="orange" className="mt-4" onClick={() => pickHungry()}>
-        <Zap size={20} fill="currentColor" strokeWidth={0} /> I'm hungry: pick for me
-      </PrimaryButton>
+      {dayMax < 2 && hidden > 0 && (
+        <div className="mt-2 flex items-center gap-3 rounded-[20px] bg-accent-soft px-4 py-2">
+          <Leaf size={18} className="shrink-0 text-accent-text" />
+          <p className="flex-1 text-[14px]"><b className="font-semibold">Veggie day.</b> {showAll ? 'Showing everything.' : `${hidden} recipe${hidden === 1 ? '' : 's'} hidden.`}</p>
+          <button onClick={() => setShowAll(!showAll)} className="press h-11 px-1 text-[14px] font-semibold text-accent-text">{showAll ? 'Hide them' : 'Show all'}</button>
+        </div>
+      )}
 
-      <div className="mt-4 space-y-3">
+      <Card className="mt-3 divide-y divide-line overflow-hidden">
         {list.map((r) => (
-          <Card key={r.id} className="flex items-center gap-3.5 p-3.5">
-            <button onClick={() => setOpenId(r.id)} className="press flex min-w-0 flex-1 items-center gap-3.5 text-left">
-              <IconTile color={r.color} size={56}>
-                <RecipeIcon category={r.category} size={26} />
-              </IconTile>
+          <div key={r.id} className="flex items-center gap-2 pr-3">
+            <button onClick={() => { setHungry(false); setOpenId(r.id); }} className="flex min-h-[88px] min-w-0 flex-1 items-center gap-3.5 py-3 pl-4 text-left active:bg-fill">
+              <RecipeTile category={r.category} color={r.color} />
               <span className="min-w-0">
-                <span className="block text-[17px] leading-snug font-bold">{r.name}</span>
-                <span className="num mt-0.5 block text-[14px] text-muted">
-                  {r.calories} cal · {r.protein} g protein
-                </span>
-                <span className="mt-0.5 flex items-center gap-1 text-[13px] text-faint">
-                  <Clock size={13} /> {r.prepMinutes} min · {r.ingredients.length} ingredients
+                <span className="block text-[16px] leading-snug font-semibold">{r.name}</span>
+                <span className="num mt-1 block text-[14px] text-muted">{r.calories} cal · {r.protein} g protein</span>
+                <span className="mt-0.5 flex items-center gap-1 text-[14px] text-faint">
+                  <Clock size={13} /> {r.prepMinutes} min{dietOf(r) === 0 && <Leaf size={13} className="ml-1.5 text-accent-text" aria-label="Veggie" />}
                 </span>
               </span>
             </button>
-            <button
-              onClick={() => log(r)}
-              className="press h-11 shrink-0 rounded-xl px-3.5 text-[15px] font-bold text-accent active:bg-accent/10"
-            >
+            <button onClick={() => log(r)} aria-label={`Log ${r.name}`} className="press h-11 shrink-0 rounded-full bg-fill px-4 text-[15px] font-semibold active:bg-fill-2">
               Log
             </button>
-          </Card>
+          </div>
         ))}
-        {!list.length && (
-          <Card className="p-6 text-center text-muted">
-            No {cat} recipes yet.{' '}
-            <button className="font-semibold text-accent" onClick={() => setEditing('new')}>
-              Add one
-            </button>
-          </Card>
-        )}
-      </div>
-
-      {tipRecipe?.tip && (
-        <div className="mt-4 rounded-2xl bg-orange-soft p-4 text-[15px] leading-relaxed text-orange/90">
-          <span className="font-bold text-orange">Tip:</span> {tipRecipe.tip}
-        </div>
-      )}
+        {!list.length && <p className="px-6 py-10 text-center text-[15px] text-muted">Nothing matches that. Try another filter, or add your own below.</p>}
+      </Card>
+      <SecondaryButton className="mt-3 w-full" onClick={() => setEditing('new')}>
+        <Plus size={18} /> Add my own recipe
+      </SecondaryButton>
 
       <Sheet open={open !== null} onClose={closeDetail} title={hungry ? 'Eat this' : 'Recipe'}>
         {open && (
           <div className="fade-up" key={open.id}>
             <div className="flex items-center gap-4">
-              <IconTile color={open.color} size={72}>
-                <RecipeIcon category={open.category} size={34} />
-              </IconTile>
+              <RecipeTile category={open.category} color={open.color} size={72} />
               <div className="min-w-0">
-                <h3 className="title text-[24px] font-extrabold">{open.name}</h3>
-                <p className="mt-1 flex items-center gap-1 text-[14px] text-muted">
-                  <Clock size={14} /> {open.prepMinutes} min · {CATEGORIES.find((c) => c.id === open.category)?.label}
+                <h3 className="title text-[24px] leading-tight font-bold">{open.name}</h3>
+                <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-muted">
+                  <span className="flex items-center gap-1"><Clock size={14} /> {open.prepMinutes} min</span>
+                  {dietOf(open) === 0 && <VegTag />}
                 </p>
               </div>
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <div className="rounded-2xl bg-white/[0.05] p-3.5">
-                <p className="text-[13px] text-muted">Calories</p>
-                <p className="num text-[26px] font-extrabold">{open.calories}</p>
-              </div>
-              <div className="rounded-2xl bg-white/[0.05] p-3.5">
-                <p className="text-[13px] text-muted">Protein</p>
-                <p className="num text-[26px] font-extrabold">{open.protein} g</p>
-              </div>
-            </div>
-
+            <Macros n={open} />
             {open.ingredients.length > 0 && (
               <>
-                <h4 className="mt-5 mb-2 text-[13px] font-semibold tracking-[0.06em] text-muted uppercase">Ingredients</h4>
-                <ul className="space-y-2">
+                <h4 className="mt-6 mb-2 text-[17px] font-semibold">What you need</h4>
+                <ul className="divide-y divide-line rounded-[20px] bg-soft px-4">
                   {open.ingredients.map((i, n) => (
-                    <li key={n} className="flex gap-3 text-[16px]">
-                      <span className="mt-2.5 size-1.5 shrink-0 rounded-full" style={{ background: open.color }} />
-                      {i}
-                    </li>
+                    <li key={n} className="py-3 text-[16px]">{i}</li>
                   ))}
                 </ul>
               </>
             )}
             {open.steps.length > 0 && (
               <>
-                <h4 className="mt-5 mb-2 text-[13px] font-semibold tracking-[0.06em] text-muted uppercase">Steps</h4>
-                <ol className="space-y-3">
+                <h4 className="mt-6 mb-3 text-[17px] font-semibold">Steps</h4>
+                <ol className="space-y-3.5">
                   {open.steps.map((s, n) => (
                     <li key={n} className="flex gap-3 text-[16px] leading-relaxed">
-                      <span className="num grid size-6 shrink-0 place-items-center rounded-full bg-white/[0.08] text-[13px] font-bold">{n + 1}</span>
+                      <span className="num grid size-7 shrink-0 place-items-center rounded-full bg-fill text-[14px] font-semibold">{n + 1}</span>
                       {s}
                     </li>
                   ))}
@@ -175,49 +166,30 @@ export function Recipes({ today }: { today: DateKey }) {
               </>
             )}
             {open.tip && (
-              <div className="mt-5 rounded-2xl bg-orange-soft p-4 text-[15px] leading-relaxed text-orange/90">
-                <span className="font-bold text-orange">Tip:</span> {open.tip}
-              </div>
+              <p className="mt-6 flex gap-3 rounded-[20px] bg-orange-soft p-4 text-[15px] leading-relaxed text-orange-text">
+                <Lightbulb size={19} className="mt-0.5 shrink-0" /> {open.tip}
+              </p>
             )}
-
             <div className="mt-6 space-y-2.5">
-              <PrimaryButton
-                onClick={() => {
-                  log(open);
-                  closeDetail();
-                }}
-              >
-                Log this
-              </PrimaryButton>
+              <PrimaryButton onClick={() => { log(open); closeDetail(); }}>Log this</PrimaryButton>
               {hungry && (
                 <SecondaryButton className="w-full" onClick={() => pickHungry(open.id)}>
                   <Shuffle size={18} /> Pick another
                 </SecondaryButton>
               )}
               <div className="grid grid-cols-2 gap-2.5">
+                <SecondaryButton onClick={() => setEditing(open)}><Pencil size={17} /> Edit</SecondaryButton>
                 <SecondaryButton
+                  danger
                   onClick={() => {
-                    setEditing(open);
+                    if (!confirmDelete) return setConfirmDelete(true);
+                    deleteRecipe(open.id);
+                    closeDetail();
+                    toast({ message: 'Recipe deleted', action: { label: 'Undo', onClick: () => saveRecipe(open) } });
                   }}
                 >
-                  <Pencil size={17} /> Edit
+                  {confirmDelete ? 'Tap to confirm' : <><Trash2 size={17} /> Delete</>}
                 </SecondaryButton>
-                {confirmDelete ? (
-                  <SecondaryButton
-                    danger
-                    onClick={() => {
-                      deleteRecipe(open.id);
-                      closeDetail();
-                      toast({ message: 'Recipe deleted' });
-                    }}
-                  >
-                    Tap to confirm
-                  </SecondaryButton>
-                ) : (
-                  <SecondaryButton danger onClick={() => setConfirmDelete(true)}>
-                    <Trash2 size={17} /> Delete
-                  </SecondaryButton>
-                )}
               </div>
             </div>
           </div>
@@ -233,6 +205,7 @@ export function Recipes({ today }: { today: DateKey }) {
           saveRecipe(r);
           setEditing(null);
           setCat(r.category);
+          setFilter(null);
           toast({ message: 'Recipe saved' });
         }}
       />

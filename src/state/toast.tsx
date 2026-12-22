@@ -35,15 +35,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toast && (
           <div
             key={toast.id}
-            className="glass-sheet drop-in pointer-events-auto flex w-full max-w-[420px] items-center gap-3 rounded-2xl py-3 pr-2 pl-4"
+            className="glass-sheet drop-in pointer-events-auto flex w-full max-w-[420px] items-center gap-3 rounded-[24px] py-2.5 pr-2 pl-4"
           >
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-accent">
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-text">
               <Check size={14} strokeWidth={3} />
             </span>
             <p className="min-w-0 flex-1 text-[15px] font-medium">{toast.message}</p>
             {toast.action && (
               <button
-                className="press shrink-0 rounded-xl px-3 py-2 text-[15px] font-semibold text-accent active:bg-white/5"
+                className="press shrink-0 rounded-xl px-3 py-2 text-[15px] font-semibold text-accent-text active:bg-fill"
                 onClick={() => {
                   toast.action!.onClick();
                   setToast(null);

@@ -14,9 +14,9 @@ export default defineConfig({
       manifest: {
         name: 'GainTrack',
         short_name: 'GainTrack',
-        description: 'Eat consistently, gain steadily. Daily checklist, food log and progress.',
-        theme_color: '#0B0F14',
-        background_color: '#0B0F14',
+        description: 'Eat consistently, gain steadily. 4,500+ foods, easy recipes, meal prep and progress.',
+        theme_color: '#e8e5e8',
+        background_color: '#ffffff',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
@@ -28,7 +28,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
         navigateFallback: '/index.html',
       },
     }),

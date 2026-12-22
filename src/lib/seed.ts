@@ -15,7 +15,7 @@ export const CHECKLIST: { id: ChecklistId; label: string; sub: string; vegSub?: 
   { id: 'breakfast', label: 'Breakfast', sub: 'Eggs on toast' },
   { id: 'snack', label: 'School snack', sub: 'Something real, 300+ calories' },
   { id: 'lunch', label: 'Lunch', sub: 'Finish the whole box' },
-  { id: 'smoothie', label: 'Daily Gainer smoothie', sub: 'Non negotiable, right after push ups' },
+  { id: 'smoothie', label: 'Daily Gainer smoothie', sub: 'Non negotiable, after push ups' },
   { id: 'dinner', label: 'Dinner', sub: 'Go big on rice', vegSub: 'Paneer, dal or chickpeas' },
   { id: 'evening', label: 'Evening snack', sub: 'Milk and PB toast' },
   { id: 'workout', label: 'Push ups, plank, pull ups', sub: '30 reps, 5 min, then smoothie' },

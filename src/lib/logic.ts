@@ -159,7 +159,7 @@ export const round1 = (n: number) => Math.round(n * 10) / 10;
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Logging this many calories to a meal ticks its box for you. */
-export const AUTO_TICK_CALORIES = 250;
+export const AUTO_TICK_CALORIES = 200;
 
 /** Add food to a day: moves the egg counter and ticks the meal once it's a real meal. */
 export function addEntry(day: DayLog, entry: FoodEntry): DayLog {
