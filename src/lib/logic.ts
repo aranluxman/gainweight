@@ -1,4 +1,4 @@
-import type { AppData, ChecklistId, DateKey, DayLog, Settings, WeighIn } from './types';
+import type { AppData, ChecklistId, DateKey, DayLog, FoodEntry, Settings, WeighIn } from './types';
 import { addDays, daysBetween, weekDays, weekStart } from './dates';
 import { STREAK_ITEMS } from './seed';
 
@@ -49,7 +49,20 @@ export function dayTotals(day: DayLog | undefined) {
   return {
     calories: food.reduce((s, e) => s + e.calories, 0),
     protein: food.reduce((s, e) => s + e.protein, 0),
+    carbs: food.reduce((s, e) => s + (e.carbs ?? 0), 0),
+    fat: food.reduce((s, e) => s + (e.fat ?? 0), 0),
   };
+}
+
+/**
+ * Carb and fat targets that fit your calorie and protein goals:
+ * 30% of calories from fat, the rest from carbs (sprinters run on carbs).
+ */
+export function macroGoals({ calorieGoal, proteinGoal }: Pick<Settings, 'calorieGoal' | 'proteinGoal'>) {
+  const to5 = (n: number) => Math.round(n / 5) * 5;
+  const fat = to5((calorieGoal * 0.3) / 9);
+  const carbs = to5((calorieGoal - proteinGoal * 4 - fat * 9) / 4);
+  return { protein: proteinGoal, carbs, fat };
 }
 
 export interface WeightPoint {
@@ -144,3 +157,37 @@ export function goalWeightAt(settings: Pick<Settings, 'startWeight' | 'startDate
 
 export const round1 = (n: number) => Math.round(n * 10) / 10;
 export const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Logging this many calories to a meal ticks its box for you. */
+export const AUTO_TICK_CALORIES = 250;
+
+/** Add food to a day: moves the egg counter and ticks the meal once it's a real meal. */
+export function addEntry(day: DayLog, entry: FoodEntry): DayLog {
+  const food = [...day.food, entry];
+  const mealCalories = food.reduce((n, f) => n + (f.meal === entry.meal ? f.calories : 0), 0);
+  return {
+    ...day,
+    food,
+    eggs: Math.min(30, day.eggs + (entry.eggs ?? 0)),
+    checks: mealCalories >= AUTO_TICK_CALORIES ? { ...day.checks, [entry.meal]: true } : day.checks,
+  };
+}
+
+/** Take food off a day again. Ticks stay as they are: you may have eaten something you didn't log. */
+export function removeEntry(day: DayLog, id: string): DayLog {
+  const entry = day.food.find((f) => f.id === id);
+  if (!entry) return day;
+  return { ...day, food: day.food.filter((f) => f.id !== id), eggs: Math.max(0, day.eggs - (entry.eggs ?? 0)) };
+}
+
+/** The last different things you logged, newest first. */
+export function recentFoods(days: Record<DateKey, DayLog>, limit = 8): FoodEntry[] {
+  const seen = new Map<string, FoodEntry>();
+  for (const key of Object.keys(days).sort().reverse()) {
+    for (const f of [...days[key].food].reverse()) {
+      if (f.portion !== 'Meal prep' && !seen.has(f.name)) seen.set(f.name, f);
+      if (seen.size >= limit) return [...seen.values()];
+    }
+  }
+  return [...seen.values()];
+}

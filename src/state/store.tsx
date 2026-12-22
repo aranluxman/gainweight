@@ -1,16 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppData, ChecklistId, DateKey, DayLog, Food, FoodEntry, Recipe, Settings } from '../lib/types';
+import type { AppData, ChecklistId, DateKey, DayLog, Food, FoodEntry, FridgeItem, PrepState, Recipe, Settings } from '../lib/types';
 import { loadData, resetData, saveData } from '../lib/storage';
-import { emptyDay } from '../lib/logic';
+import { addEntry, emptyDay, removeEntry } from '../lib/logic';
 import { uid } from '../lib/id';
 
 interface Store {
   data: AppData;
   toggleCheck: (date: DateKey, id: ChecklistId) => boolean;
   changeEggs: (date: DateKey, delta: number) => void;
-  addFood: (date: DateKey, entry: Omit<FoodEntry, 'id'>) => FoodEntry;
-  removeFood: (date: DateKey, id: string) => FoodEntry | undefined;
-  restoreFood: (date: DateKey, entry: FoodEntry) => void;
+  /** Logs food, moves the egg counter and ticks the meal if it's a real one. Returns an undo. */
+  addFood: (date: DateKey, entry: Omit<FoodEntry, 'id'>) => () => void;
+  /** Removes a logged food. Returns an undo. */
+  removeFood: (date: DateKey, id: string) => () => void;
   addWeighIn: (date: DateKey, weight: number) => void;
   removeWeighIn: (id: string) => void;
   saveRecipe: (recipe: Recipe) => void;
@@ -18,6 +19,12 @@ interface Store {
   saveFood: (food: Food) => void;
   deleteFood: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
+  setChallenge: (date: DateKey, id: string | undefined) => void;
+  swapChallenge: (date: DateKey) => void;
+  updatePrep: (fn: (p: PrepState) => PrepState) => void;
+  /** Eat one prepped portion: logs it, ticks the meal and takes one out of the fridge. Returns an undo. */
+  eatPortion: (date: DateKey, item: FridgeItem) => () => void;
+  markBadges: (ids: string[]) => void;
   replaceAll: (data: AppData) => void;
   reset: () => void;
 }
@@ -59,17 +66,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       changeEggs: (date, delta) =>
         updateDay(date, (day) => ({ ...day, eggs: Math.max(0, Math.min(30, day.eggs + delta)) })),
       addFood: (date, entry) => {
-        const full = { ...entry, id: uid() };
-        updateDay(date, (day) => ({ ...day, food: [...day.food, full] }));
-        return full;
+        const id = uid();
+        const ticked = ref.current.days[date]?.checks[entry.meal] ?? false;
+        updateDay(date, (day) => addEntry(day, { ...entry, id }));
+        return () =>
+          updateDay(date, (day) => {
+            const next = removeEntry(day, id);
+            return { ...next, checks: { ...next.checks, [entry.meal]: ticked } };
+          });
       },
       removeFood: (date, id) => {
-        const found = ref.current.days[date]?.food.find((e) => e.id === id);
-        updateDay(date, (day) => ({ ...day, food: day.food.filter((e) => e.id !== id) }));
-        return found;
+        const before = ref.current.days[date];
+        const entry = before?.food.find((e) => e.id === id);
+        updateDay(date, (day) => removeEntry(day, id));
+        return () => {
+          if (entry) updateDay(date, (day) => ({ ...day, food: [...day.food, entry], eggs: Math.min(30, day.eggs + (entry.eggs ?? 0)) }));
+        };
       },
-      restoreFood: (date, entry) =>
-        updateDay(date, (day) => (day.food.some((e) => e.id === entry.id) ? day : { ...day, food: [...day.food, entry] })),
       addWeighIn: (date, weight) =>
         update((d) => ({
           ...d,
@@ -93,6 +106,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }),
       deleteFood: (id) => update((d) => ({ ...d, foods: d.foods.filter((f) => f.id !== id) })),
       updateSettings: (patch) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } })),
+      setChallenge: (date, id) => updateDay(date, (day) => ({ ...day, challenge: id })),
+      swapChallenge: (date) => updateDay(date, (day) => ({ ...day, challenge: undefined, swaps: (day.swaps ?? 0) + 1 })),
+      updatePrep: (fn) => update((d) => ({ ...d, prep: fn(d.prep) })),
+      eatPortion: (date, item) => {
+        const { meal, name, calories, protein, carbs, fat, eggs } = item;
+        const id = uid();
+        const ticked = ref.current.days[date]?.checks[meal] ?? false;
+        const stock = (sign: 1 | -1) => (d: AppData) => ({
+          ...d,
+          prep: { ...d.prep, fridge: d.prep.fridge.map((f) => (f.id === item.id ? { ...f, left: Math.max(0, f.left + sign) } : f)) },
+        });
+        update(stock(-1));
+        updateDay(date, (day) => {
+          const next = addEntry(day, { id, meal, name, calories, protein, carbs, fat, eggs, portion: 'Meal prep' });
+          return meal === 'breakfast' || meal === 'lunch' || meal === 'smoothie' ? { ...next, checks: { ...next.checks, [meal]: true } } : next;
+        });
+        return () => {
+          update(stock(1));
+          updateDay(date, (day) => {
+            const next = removeEntry(day, id);
+            return { ...next, checks: { ...next.checks, [meal]: ticked } };
+          });
+        };
+      },
+      markBadges: (ids) => update((d) => ({ ...d, badges: [...new Set([...d.badges, ...ids])] })),
       replaceAll: (next) => update(() => next),
       reset: () => update(() => resetData()),
     }),

@@ -4,7 +4,11 @@
  * shape and swap it in `adapter` below. Nothing else in the app touches storage.
  */
 import type { AppData } from './types';
-import { defaultSettings, SEED_FOODS, SEED_RECIPES } from './seed';
+import { defaultSettings, SEED_RECIPES, V1_FOODS, V1_RECIPE_IDS } from './seed';
+import { emptyPrep } from './prep';
+
+/** Bump when new built-in recipes ship, so existing saves pick them up once. */
+const SEED = 2;
 
 const KEY = 'gaintrack:v1';
 
@@ -48,11 +52,14 @@ export function setStorageAdapter(next: StorageAdapter) {
 export function freshData(): AppData {
   return {
     version: 1,
+    seed: SEED,
     settings: defaultSettings(),
     days: {},
-    foods: SEED_FOODS.map((f) => ({ ...f })),
+    foods: [],
     recipes: SEED_RECIPES.map((r) => ({ ...r, ingredients: [...r.ingredients], steps: [...r.steps] })),
     weighIns: [],
+    prep: emptyPrep(),
+    badges: [],
   };
 }
 
@@ -62,17 +69,46 @@ function normalize(raw: unknown): AppData {
   const r = raw as Partial<AppData>;
   if (r.version !== 1) throw new Error('Unknown backup version');
   const base = freshData();
+  const upgraded = upgradeSeeds(r, base);
   return {
     version: 1,
+    seed: SEED,
     settings: {
       ...base.settings,
       ...(r.settings ?? {}),
       checklist: { ...base.settings.checklist, ...(r.settings?.checklist ?? {}) },
     },
     days: r.days && typeof r.days === 'object' ? r.days : {},
-    foods: Array.isArray(r.foods) ? r.foods : base.foods,
-    recipes: Array.isArray(r.recipes) ? r.recipes : base.recipes,
+    foods: upgraded.foods,
+    recipes: upgraded.recipes,
     weighIns: Array.isArray(r.weighIns) ? r.weighIns : [],
+    prep: { ...base.prep, ...(r.prep ?? {}) },
+    badges: Array.isArray(r.badges) ? r.badges : [],
+  };
+}
+
+/**
+ * v1 -> v2: add the new built-in recipes and fill in carbs, fat and the meat/egg flag on the old ones.
+ * Your own edits, your own recipes and anything you deleted stay exactly as you left them.
+ */
+function upgradeSeeds(r: Partial<AppData>, base: AppData): Pick<AppData, 'foods' | 'recipes'> {
+  const recipes = Array.isArray(r.recipes) ? r.recipes : base.recipes;
+  const foods = Array.isArray(r.foods) ? r.foods : base.foods;
+  if ((r.seed ?? 1) >= SEED) return { foods, recipes };
+  const builtIn = new Map(base.recipes.map((x) => [x.id, x]));
+  const have = new Set(recipes.map((x) => x.id));
+  const filled = recipes.map((x) => {
+    const b = builtIn.get(x.id);
+    // Only trust our macros if you haven't changed the recipe's calories.
+    if (!b || b.calories !== x.calories) return x;
+    return { ...x, carbs: x.carbs ?? b.carbs, fat: x.fat ?? b.fat, diet: x.diet ?? b.diet, tags: x.tags ?? b.tags, eggs: x.eggs ?? b.eggs };
+  });
+  return {
+    recipes: [...filled, ...base.recipes.filter((b) => !have.has(b.id) && !V1_RECIPE_IDS.has(b.id))],
+    foods: foods.filter((f) => {
+      const old = V1_FOODS[f.id];
+      return !(old && old[0] === f.calories && old[1] === f.protein);
+    }),
   };
 }
 
