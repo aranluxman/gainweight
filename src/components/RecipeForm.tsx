@@ -62,6 +62,8 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
       // New ingredients: work out meat/egg again. Same ones: keep what we know.
       diet: sameFood ? recipe.diet : undefined,
       eggs: sameFood ? recipe.eggs : undefined,
+      // Vitamins only still fit if neither the food nor the amount changed.
+      micros: sameFood && Number(calories) === recipe.calories ? recipe.micros : undefined,
       tags: recipe?.tags,
       prepMinutes: Math.max(0, Math.round(Number(prep) || 0)),
       ingredients: lines(ingredients),

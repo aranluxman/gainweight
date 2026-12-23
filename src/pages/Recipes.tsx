@@ -47,7 +47,7 @@ export function Recipes({ today }: { today: DateKey }) {
 
   const log = (r: Recipe) => {
     const meal = mealForCategory(r.category, new Date().getHours());
-    const undo = addFood(today, { meal, name: r.name, calories: r.calories, protein: r.protein, carbs: r.carbs, fat: r.fat, eggs: r.eggs, portion: 'Recipe' });
+    const undo = addFood(today, { meal, name: r.name, calories: r.calories, protein: r.protein, carbs: r.carbs, fat: r.fat, micros: r.micros, eggs: r.eggs, portion: 'Recipe' });
     toast({ message: `${r.calories} cal to ${MEALS.find((m) => m.id === meal)!.short}`, action: { label: 'Undo', onClick: undo } });
   };
 

@@ -1,6 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { TabBar, type Tab } from './components/TabBar';
 import { AddFoodSheet } from './components/AddFoodSheet';
+import { AddMenu } from './components/AddMenu';
+import { AiSheet, type AiInput } from './components/AiSheet';
+import { loadFoodDb } from './lib/foods';
 import { Home, useSelectedDay } from './pages/Home';
 import { Meals, type MealsView } from './pages/Meals';
 import { Profile } from './pages/Profile';
@@ -22,13 +25,21 @@ const fromHash = () => HASHES[window.location.hash.replace('#', '')] ?? (['home'
 
 export default function App() {
   const today = useToday();
-  const { data } = useStore();
+  const { data, fillVitamins } = useStore();
   useTheme(data.settings.theme);
   useWins(today);
   const [tab, setTab] = useState<Tab>(() => fromHash()[0]);
   const [view, setView] = useState<MealsView>(() => fromHash()[1] ?? 'recipes');
   const [date, setDate] = useSelectedDay(today);
   const [add, setAdd] = useState<{ open: boolean; meal?: MealId; n: number }>({ open: false, n: 0 });
+  const [menu, setMenu] = useState<{ open: boolean; meal?: MealId }>({ open: false });
+  const [ai, setAi] = useState<{ open: boolean; input: AiInput; meal?: MealId; n: number }>({ open: false, input: {}, n: 0 });
+  const [typed, setTyped] = useState('');
+
+  // Food logged before vitamins were tracked gets them once, from the food list.
+  useEffect(() => {
+    if (!data.microsFilled) loadFoodDb().then(fillVitamins, () => {});
+  }, [data.microsFilled, fillVitamins]);
 
   useEffect(() => {
     const onHash = () => {
@@ -46,7 +57,16 @@ export default function App() {
     history.replaceState(null, '', t === 'home' ? window.location.pathname : `#${v === 'prep' ? 'prep' : t}`);
     window.scrollTo({ top: 0 });
   }, []);
-  const openAdd = (meal?: MealId) => setAdd((a) => ({ open: true, meal, n: a.n + 1 }));
+  const openAdd = (meal?: MealId) => {
+    setMenu({ open: false });
+    setAi((a) => ({ ...a, open: false }));
+    setAdd((a) => ({ open: true, meal, n: a.n + 1 }));
+  };
+  const openAi = (input: AiInput, meal?: MealId) => {
+    setMenu({ open: false });
+    setAi((a) => ({ open: true, input, meal, n: a.n + 1 }));
+  };
+  const openMenu = (meal?: MealId) => setMenu({ open: true, meal });
   // Adding from another page always means today.
   const addDate = tab === 'home' ? date : today;
 
@@ -59,7 +79,7 @@ export default function App() {
       >
         <div key={tab} className="fade-up">
           {tab === 'home' && (
-            <Home today={today} date={date} onDate={setDate} onAdd={openAdd} onGo={(to) => (to === 'prep' ? go('meals', 'prep') : go(to))} />
+            <Home today={today} date={date} onDate={setDate} onAdd={openMenu} typed={typed} onTyped={setTyped} onTell={() => openAi({ text: typed.trim() })} onGo={(to) => (to === 'prep' ? go('meals', 'prep') : go(to))} />
           )}
           {tab === 'meals' && <Meals today={today} view={view} onView={(v) => go('meals', v)} />}
           {tab === 'progress' && (
@@ -70,8 +90,25 @@ export default function App() {
           {tab === 'profile' && <Profile today={today} />}
         </div>
       </main>
-      <TabBar tab={tab} onChange={go} onAdd={() => openAdd()} />
+      <TabBar tab={tab} onChange={go} onAdd={() => openMenu()} />
+      <AddMenu open={menu.open} onClose={() => setMenu((m) => ({ ...m, open: false }))} onPhoto={(file) => openAi({ file }, menu.meal)} onLog={() => openAdd(menu.meal)} />
       <AddFoodSheet key={add.n} open={add.open} onClose={() => setAdd((a) => ({ ...a, open: false }))} date={addDate} today={today} meal={add.meal} />
+      {ai.n > 0 && (
+        <AiSheet
+          key={`ai${ai.n}`}
+          open={ai.open}
+          input={ai.input}
+          meal={ai.meal}
+          date={addDate}
+          today={today}
+          onClose={() => setAi((a) => ({ ...a, open: false }))}
+          onDone={() => {
+            if (ai.input.text) setTyped('');
+            setAi((a) => ({ ...a, open: false }));
+          }}
+          onLogFood={() => openAdd(ai.meal)}
+        />
+      )}
     </>
   );
 }

@@ -4,7 +4,7 @@ import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { CHECKLIST, MEALS, QUOTES } from '../lib/seed';
 import { bestStreak, levelFor, totalXp, XP } from '../lib/game';
-import { computeStreak, dayTotals, daysSinceWeighIn, macroGoals, requiredItems, weeklyEggs } from '../lib/logic';
+import { burned, computeStreak, dayGoal, dayTotals, daysSinceWeighIn, macroGoals, requiredItems, weeklyEggs } from '../lib/logic';
 import { daysBetween, formatLong, fromKey, weekDays, weekStart } from '../lib/dates';
 import { isVegDay, maxDiet } from '../lib/diet';
 import { challengeFor } from '../lib/challenges';
@@ -13,6 +13,8 @@ import type { ChecklistId, DateKey, MealId } from '../lib/types';
 import { WeekStrip } from '../components/WeekStrip';
 import { CheckRow } from '../components/CheckRow';
 import { MealIcon } from '../components/FoodIcon';
+import { SendBox } from '../components/AiSheet';
+import { NutritionCard } from '../components/NutritionCard';
 import { Bar, Card, IconTile, Num, Ring, SectionTitle, VegTag } from '../components/ui';
 
 interface Props {
@@ -20,10 +22,14 @@ interface Props {
   date: DateKey;
   onDate: (d: DateKey) => void;
   onAdd: (meal?: MealId) => void;
+  /** The "what did you eat or do" box. */
+  typed: string;
+  onTyped: (v: string) => void;
+  onTell: () => void;
   onGo: (to: 'progress' | 'prep' | 'profile') => void;
 }
 
-export function Home({ today, date, onDate, onAdd, onGo }: Props) {
+export function Home({ today, date, onDate, onAdd, typed, onTyped, onTell, onGo }: Props) {
   const { data, toggleCheck, changeEggs, eatPortion } = useStore();
   const toast = useToast();
   const { settings: s, days } = data;
@@ -34,6 +40,7 @@ export function Home({ today, date, onDate, onAdd, onGo }: Props) {
   const items = CHECKLIST.filter((c) => s.checklist[c.id]);
   const done = items.filter((c) => day?.checks[c.id]).length;
   const isToday = date === today;
+  const challengeDone = !!days[today]?.challenge && days[today]!.challenge === challengeFor(today, s, days[today]).id;
   const fridge = isToday ? inFridge(data.prep, today).filter((f) => f.diet <= maxDiet(s, today)) : [];
 
   const sub = (c: (typeof CHECKLIST)[number]) => {
@@ -62,9 +69,19 @@ export function Home({ today, date, onDate, onAdd, onGo }: Props) {
         </Carousel>
       </div>
 
-      <QuoteLine today={today} />
+      <form className="mt-1" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) onTell(); }}>
+        <Card className="p-4">
+          <p className="mb-2.5 px-1 text-[16px] font-semibold">What did you eat or do?</p>
+          <SendBox value={typed} onChange={onTyped} label="Type what you ate or did" placeholder="3 eggs, rice, ran track" send="Log it" />
+        </Card>
+      </form>
+
+      <div className="mt-6"><QuoteLine today={today} /></div>
       {isToday && <Nudge today={today} onGo={onGo} />}
-      {isToday && <ChallengeCard today={today} />}
+      {isToday && !challengeDone && <ChallengeCard today={today} />}
+
+      <SectionTitle>{isToday ? 'Today’s nutrition' : 'Nutrition'}</SectionTitle>
+      <NutritionCard key={date} day={day} maxDiet={maxDiet(s, date)} />
 
       <SectionTitle right={veg ? <VegTag label={`Veggie ${fromKey(date).toLocaleDateString('en-CA', { weekday: 'long' })}`} /> : <span className="num text-[15px] text-muted">{done} of {items.length}</span>}>
         {isToday ? 'Today’s boxes' : formatLong(date)}
@@ -120,6 +137,8 @@ export function Home({ today, date, onDate, onAdd, onGo }: Props) {
       )}
 
       <Eaten date={date} isToday={isToday} onAdd={onAdd} />
+      <Training date={date} />
+      {isToday && challengeDone && <ChallengeDone today={today} />}
     </div>
   );
 }
@@ -177,8 +196,9 @@ function Fuel({ date }: { date: DateKey }) {
   const { data } = useStore();
   const [showEaten, setShowEaten] = useState(false);
   const t = dayTotals(data.days[date]);
-  const g = macroGoals(data.settings);
-  const goal = data.settings.calorieGoal;
+  const goal = dayGoal(data.settings, data.days[date]);
+  const extra = burned(data.days[date]);
+  const g = macroGoals({ ...data.settings, calorieGoal: goal });
   const hit = t.calories >= goal;
   const macros: [string, number, number, string, typeof Wheat][] = [
     ['Protein', t.protein, g.protein, 'var(--color-protein)', Drumstick],
@@ -194,6 +214,7 @@ function Fuel({ date }: { date: DateKey }) {
           <p className="mt-1.5 text-[16px] text-muted">
             {hit && !showEaten ? <b className="font-semibold text-accent-text">Goal hit. Nice work.</b> : <>Calories <b className="font-semibold text-ink">{showEaten ? 'eaten' : 'left'}</b></>}
           </p>
+          {extra > 0 && <p className="num mt-0.5 text-[14px] text-muted">Goal up {extra} from training</p>}
         </div>
         <Ring value={t.calories / goal} size={116} stroke={10}>
           <span className="grid size-14 place-items-center rounded-[20px] bg-soft"><Flame size={23} fill="currentColor" className={hit ? 'text-orange' : ''} /></span>
@@ -291,29 +312,74 @@ function Nudge({ today, onGo }: { today: DateKey; onGo: Props['onGo'] }) {
 
 function ChallengeCard({ today }: { today: DateKey }) {
   const { data, setChallenge, swapChallenge } = useStore();
-  const day = data.days[today];
-  const c = challengeFor(today, data.settings, day);
-  const done = day?.challenge === c.id;
+  const toast = useToast();
+  const c = challengeFor(today, data.settings, data.days[today]);
+  const finish = () => {
+    setChallenge(today, c.id);
+    toast({ message: 'Challenge done', action: { label: 'Undo', onClick: () => setChallenge(today, undefined) } });
+  };
   return (
     <Card className="mt-6 p-5">
       <div className="flex items-center justify-between">
         <p className="flex items-center gap-1.5 text-[14px] font-medium text-muted"><Zap size={16} fill="currentColor" className="text-orange" /> Daily challenge</p>
-        {!done && (
-          <button onClick={() => swapChallenge(today)} aria-label="Swap for another challenge" className="press -my-3 -mr-2 grid size-11 place-items-center rounded-full text-muted"><Shuffle size={18} /></button>
-        )}
+        <button onClick={() => swapChallenge(today)} aria-label="Swap for another challenge" className="press -my-3 -mr-2 grid size-11 place-items-center rounded-full text-muted"><Shuffle size={18} /></button>
       </div>
       <div key={c.id} className="fade-up">
         <p className="mt-2 text-[20px] leading-tight font-bold tracking-[-0.02em] text-balance">{c.title}</p>
         <p className="mt-1.5 text-[15px] leading-snug text-muted">{c.why}</p>
       </div>
-      <button
-        onClick={() => setChallenge(today, done ? undefined : c.id)}
-        aria-pressed={done}
-        className={`press mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[16px] font-semibold ${done ? 'bg-accent-soft text-accent-text' : 'bg-fill active:bg-fill-2'}`}
-      >
-        {done ? <><Check size={18} strokeWidth={2.8} /> Done, +{XP.challenge} XP</> : `Done it (+${XP.challenge} XP)`}
+      <button onClick={finish} className="press mt-4 flex h-12 w-full items-center justify-center rounded-full bg-fill text-[16px] font-semibold active:bg-fill-2">
+        Done it (+{XP.challenge} XP)
       </button>
     </Card>
+  );
+}
+
+/** Finished: out of the way, at the bottom of the page. */
+function ChallengeDone({ today }: { today: DateKey }) {
+  const { data, setChallenge } = useStore();
+  const c = challengeFor(today, data.settings, data.days[today]);
+  return (
+    <Card className="mt-6 flex items-center gap-3.5 py-3 pr-2 pl-4">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-text"><Check size={18} strokeWidth={3} /></span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[14px] text-muted">Challenge done</p>
+        <p className="text-[15px] leading-snug font-semibold">{c.title}</p>
+      </div>
+      <button onClick={() => setChallenge(today, undefined)} className="press h-11 shrink-0 px-3 text-[15px] font-medium text-muted">Undo</button>
+    </Card>
+  );
+}
+
+/** Workouts you typed in. */
+function Training({ date }: { date: DateKey }) {
+  const { data, removeActivity } = useStore();
+  const toast = useToast();
+  const list = data.days[date]?.activities ?? [];
+  if (!list.length) return null;
+  return (
+    <>
+      <SectionTitle right={<span className="num text-[15px] text-muted">+{burned(data.days[date])} cal to eat</span>}>Training</SectionTitle>
+      <Card className="divide-y divide-line overflow-hidden">
+        {list.map((a) => (
+          <div key={a.id} className="flex min-h-[70px] items-center gap-3.5 py-2.5 pr-2 pl-4">
+            <IconTile color="#3f9d6b" size={44}><Dumbbell size={21} /></IconTile>
+            <div className="min-w-0 flex-1">
+              <p className="text-[16px] leading-snug font-semibold">{a.name}</p>
+              <p className="num mt-0.5 text-[14px] text-muted">{a.minutes} min · about {a.calories} cal burned</p>
+            </div>
+            <button
+              onClick={() => {
+                const undo = removeActivity(date, a.id);
+                toast({ message: `${a.name} removed`, action: { label: 'Undo', onClick: undo } });
+              }}
+              aria-label={`Remove ${a.name}`}
+              className="press grid size-11 place-items-center rounded-full text-faint"
+            ><X size={17} /></button>
+          </div>
+        ))}
+      </Card>
+    </>
   );
 }
 

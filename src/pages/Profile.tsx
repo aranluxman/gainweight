@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Beef, CalendarDays, Download, Egg, Flame, Leaf, Lightbulb, ListChecks, Moon, Pencil, Pill, Plus, RotateCcw, Scale, Smartphone, Star, Sun, Target, Trash2, Truck, Upload, UserRound } from 'lucide-react';
+import { Beef, CalendarDays, Download, Egg, Flame, Leaf, Lightbulb, ListChecks, Moon, Pencil, Pill, Plus, RotateCcw, Scale, Smartphone, Sun, Target, Trash2, Truck, Upload, UserRound } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { CHECKLIST, FOOD_TIPS, SUPPLEMENT_TIPS, WHY_THIS_WORKS, type Tip } from '../lib/seed';
@@ -99,7 +99,7 @@ export function Profile({ today }: { today: DateKey }) {
       <Group>
         <Row icon={Leaf} label="Veggie days" value={s.vegDays.length ? s.vegDays.map((d) => WEEK[d]).join(', ') : 'None'} onClick={() => setSheet('veg')} />
         <Row icon={ListChecks} label="Daily boxes" value={CHECKLIST.filter((c) => s.checklist[c.id]).length} onClick={() => setSheet('checklist')} />
-        <Row icon={Star} label="My foods" value={data.foods.length} onClick={() => setSheet('foods')} />
+        <Row icon={Pencil} label="My foods" value={data.foods.length} onClick={() => setSheet('foods')} />
       </Group>
 
       <GroupLabel>Learn</GroupLabel>
@@ -128,7 +128,7 @@ export function Profile({ today }: { today: DateKey }) {
       </Group>
       <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={restore} />
       <p className="mt-4 px-1 text-[14px] leading-relaxed text-muted">
-        Everything is saved on this phone only, so export a backup now and then. Food data: USDA FoodData Central.
+        Everything is saved on this phone only, so export a backup now and then. Photos and sentences you give the AI go to OpenAI to be read, and the app doesn’t keep them. Food data: USDA FoodData Central.
       </p>
 
       <GoalSheet field={goal} onClose={() => setGoal(null)} />

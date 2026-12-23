@@ -25,7 +25,7 @@ interface Props {
 
 export function AddFoodSheet({ open, onClose, date, today, meal }: Props) {
   return (
-    <Sheet open={open} onClose={onClose} title={date === today ? 'Add food' : `Add food: ${formatShort(date)}`} tall>
+    <Sheet open={open} onClose={onClose} title={date === today ? 'Log food' : `Log food: ${formatShort(date)}`} tall>
       <Picker date={date} today={today} initialMeal={meal} />
     </Sheet>
   );
@@ -35,7 +35,7 @@ const EGG = /^(boiled|fried|scrambled|poached) eggs?$/i;
 const eggsIn = (name: string, grams: number) => (EGG.test(name) ? Math.round(grams / (/scrambled/i.test(name) ? 60 : 50)) || undefined : undefined);
 
 function Picker({ date, today, initialMeal }: { date: DateKey; today: DateKey; initialMeal?: MealId }) {
-  const { data, addFood, eatPortion, deleteFood } = useStore();
+  const { data, addFood, eatPortion, deleteFood, toggleStar } = useStore();
   const toast = useToast();
   const { db, failed } = useFoodDb(true);
   const [meal, setMeal] = useState<MealId>(initialMeal ?? mealForHour(new Date().getHours()));
@@ -61,7 +61,7 @@ function Picker({ date, today, initialMeal }: { date: DateKey; today: DateKey; i
     toast({ message: `${entry.name}: ${entry.calories} cal to ${name}`, action: { label: 'Undo', onClick: undo } });
   };
   const logDb = (f: DbFood, grams = f.portions[0][1], portion = f.portions[0][0]) =>
-    log({ name: f.name, portion, ...nutritionFor(f.per100, grams), eggs: eggsIn(f.name, grams) });
+    log({ name: f.name, portion, ...nutritionFor(f, grams), eggs: eggsIn(f.name, grams) });
   const eat = (f: FridgeItem) => {
     const undo = eatPortion(date, f);
     toast({ message: `${f.name} logged`, action: { label: 'Undo', onClick: undo } });
@@ -73,16 +73,20 @@ function Picker({ date, today, initialMeal }: { date: DateKey; today: DateKey; i
   const mine = data.foods.filter((f) => group === null && matches(f.name) && dietOf(f) <= max);
   const recipes = words.length && group === null ? data.recipes.filter((r) => matches(r.name) && dietOf(r) <= max).slice(0, 4) : [];
   const fridge = inFridge(data.prep, today).filter((f) => f.diet <= max);
-  const recent = useMemo(() => recentFoods(data.days), [data.days]);
+  const starred = useMemo(() => {
+    const byName = new Map(db?.foods.map((f) => [f.name, f]));
+    return data.settings.starred.flatMap((n) => byName.get(n) ?? []);
+  }, [db, data.settings.starred]);
+  const recent = useMemo(() => recentFoods(data.days, 20).filter((f) => !data.settings.starred.includes(f.name)), [data.days, data.settings.starred]);
   const browsing = !words.length && group === null;
 
   // Best matches, then recipes, then everything else.
-  const top = recipes.length ? results.slice(0, 5) : results;
+  const top = recipes.length ? results.slice(0, 5) : browsing ? results.filter((f) => !starred.includes(f)) : results;
   const row = (f: DbFood) => (
-    <Item key={f.name} icon={<FoodIcon group={f.group} />} name={f.name} n={nutritionFor(f.per100, f.portions[0][1])} sub={f.portions[0][0]} onAdd={() => logDb(f)} onOpen={() => setPicked(f)} />
+    <Item key={f.name} icon={<FoodIcon group={f.group} />} name={f.name} n={nutritionFor(f, f.portions[0][1])} sub={f.portions[0][0]} onAdd={() => logDb(f)} onOpen={() => setPicked(f)} />
   );
 
-  if (picked) return <Portion food={picked} label={label} onBack={() => setPicked(null)} onAdd={(g, p) => { logDb(picked, g, p); setPicked(null); }} />;
+  if (picked) return <Portion food={picked} label={label} starred={data.settings.starred.includes(picked.name)} onStar={() => toggleStar(picked.name)} onBack={() => setPicked(null)} onAdd={(g, p) => { logDb(picked, g, p); setPicked(null); }} />;
   if (custom) return <CustomFood name={query} label={label} onBack={() => setCustom(false)} onAdd={(e) => { log(e); setCustom(false); setQuery(''); }} />;
 
   return (
@@ -135,6 +139,9 @@ function Picker({ date, today, initialMeal }: { date: DateKey; today: DateKey; i
           ))}
         </List>
       )}
+      {browsing && starred.some((f) => f.diet <= max) && (
+        <List title="Starred" icon={Star}>{starred.filter((f) => f.diet <= max).map(row)}</List>
+      )}
       {browsing && recent.length > 0 && (
         <List title="Recent" icon={Clock}>
           {recent.slice(0, 5).map(({ id, meal: m, ...f }) => (
@@ -143,11 +150,11 @@ function Picker({ date, today, initialMeal }: { date: DateKey; today: DateKey; i
         </List>
       )}
       {mine.length > 0 && (browsing || words.length > 0) && (
-        <List title="My foods" icon={Star}>
+        <List title="My foods" icon={PencilLine}>
           {mine.map((f) => (
             <Item
               key={f.id}
-              icon={<IconTile color="#22c55e" size={44}><Star size={20} /></IconTile>}
+              icon={<IconTile color="#22c55e" size={44}><PencilLine size={20} /></IconTile>}
               name={f.name}
               n={f}
               onAdd={() => log({ name: f.name, calories: f.calories, protein: f.protein, carbs: f.carbs, fat: f.fat })}
@@ -169,7 +176,7 @@ function Picker({ date, today, initialMeal }: { date: DateKey; today: DateKey; i
       {recipes.length > 0 && (
         <List title="Recipes">
           {recipes.map((r) => {
-            const add = () => log({ name: r.name, calories: r.calories, protein: r.protein, carbs: r.carbs, fat: r.fat, eggs: r.eggs, portion: 'Recipe' }, initialMeal ? meal : mealForCategory(r.category, new Date().getHours()));
+            const add = () => log({ name: r.name, calories: r.calories, protein: r.protein, carbs: r.carbs, fat: r.fat, micros: r.micros, eggs: r.eggs, portion: 'Recipe' }, initialMeal ? meal : mealForCategory(r.category, new Date().getHours()));
             return <Item key={r.id} icon={<RecipeTile category={r.category} color={r.color} size={44} />} name={r.name} n={r} onAdd={add} onOpen={add} />;
           })}
         </List>
@@ -239,18 +246,21 @@ function BackButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Portion({ food, label, onBack, onAdd }: { food: DbFood; label: string; onBack: () => void; onAdd: (grams: number, portion: string) => void }) {
+function Portion({ food, label, starred, onStar, onBack, onAdd }: { food: DbFood; label: string; starred: boolean; onStar: () => void; onBack: () => void; onAdd: (grams: number, portion: string) => void }) {
   const [i, setI] = useState(0);
   const [qty, setQty] = useState(1);
   const [name, grams] = food.portions[i];
-  const n = nutritionFor(food.per100, grams * qty);
+  const n = nutritionFor(food, grams * qty);
   const step = (d: number) => setQty((v) => Math.min(20, Math.max(0.5, v + d)));
   return (
     <div className="fade-up">
       <BackButton onClick={onBack} />
       <div className="mt-1 flex items-center gap-4">
         <FoodIcon group={food.group} size={60} />
-        <h3 className="title min-w-0 text-[24px] leading-tight font-bold">{food.name}</h3>
+        <h3 className="title min-w-0 flex-1 text-[24px] leading-tight font-bold">{food.name}</h3>
+        <button onClick={onStar} aria-pressed={starred} aria-label={`Star ${food.name}`} className="press grid size-12 shrink-0 place-items-center rounded-full bg-fill">
+          <Star size={22} fill={starred ? 'currentColor' : 'none'} className={starred ? 'text-orange' : 'text-muted'} />
+        </button>
       </div>
       <Macros n={n} />
       <h4 className="mt-6 mb-2 text-[14px] font-medium text-muted">Portion</h4>

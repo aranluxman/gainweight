@@ -3,7 +3,7 @@ import { BellRing, Check, ChevronRight, Clock, Leaf, Play, Refrigerator, RotateC
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { useCelebrate } from '../state/celebrate';
-import { AISLES, inFridge, menuFor, PREP_MENUS, prepSunday, sessionOf, stockFridge, type PrepMenu, type PrepStep } from '../lib/prep';
+import { WHATS_IN, AISLES, inFridge, menuFor, PREP_MENUS, prepSunday, sessionOf, stockFridge, type PrepMenu, type PrepStep } from '../lib/prep';
 import { formatLong, formatShort, fromKey } from '../lib/dates';
 import { XP } from '../lib/game';
 import type { DateKey, PrepState } from '../lib/types';
@@ -38,6 +38,7 @@ export function Prep({ today }: { today: DateKey }) {
                 <MealIcon meal={f.meal} />
                 <div className="min-w-0 flex-1">
                   <p className="text-[16px] leading-snug font-semibold">{f.name}</p>
+                  {f.meal === 'smoothie' && WHATS_IN[f.name] && <p className="mt-0.5 text-[14px] leading-snug text-muted">{WHATS_IN[f.name]}</p>}
                   <p className="num mt-0.5 text-[14px] text-muted">{f.left} left · eat by {fromKey(f.useBy).toLocaleDateString('en-CA', { weekday: 'short' })}, {formatShort(f.useBy)}</p>
                 </div>
                 <button
@@ -74,6 +75,7 @@ export function Prep({ today }: { today: DateKey }) {
             <MealIcon meal={i.meal} />
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-[16px] leading-snug font-semibold">{i.name}{i.for === 'veg' && <Leaf size={15} className="shrink-0 text-accent-text" aria-label="Veggie" />}</p>
+              {i.what && <p className="mt-0.5 text-[14px] leading-snug">{i.what}</p>}
               <p className="num mt-0.5 text-[14px] text-muted">{i.calories} cal · {i.protein} g protein{i.for === 'veg' ? ' · Thursday' : ''}</p>
             </div>
             <span className="num text-[17px] font-bold">×{i.count}</span>
