@@ -139,6 +139,15 @@ function tidyPortions(list, group) {
   return all.slice(0, 4).map((p) => [p.label, p.g]);
 }
 
+/* ---------- vitamins and minerals, per 100 g ---------- */
+// Same order as MICROS in src/lib/nutrients.ts:
+// fibre g, vit A ug, vit C mg, vit D ug, vit E mg, B12 ug, folate ug, calcium mg, iron mg, magnesium mg, potassium mg, zinc mg
+const FNDDS_MICROS = ['291', '320', '401', '328', '323', '418', '435', '301', '303', '304', '306', '309'];
+const SR_MICROS = ['1079', '1106', '1162', '1114', '1109', '1178', '1190', '1087', '1089', '1090', '1092', '1095'];
+const NO_MICROS = FNDDS_MICROS.map(() => 0);
+/** Two decimals under 1 (B12, vitamin D), one under 10, whole numbers above. Keeps the file small. */
+const tidy = (n) => (n < 1 ? Math.round(n * 100) / 100 : n < 10 ? Math.round(n * 10) / 10 : Math.round(n));
+
 /* ---------- FNDDS ---------- */
 const F = (f) => join(fnddsDir, f);
 const S = (f) => join(srDir, f);
@@ -147,7 +156,7 @@ const nut = (dir, ids) => {
   for (const r of csv(join(dir, 'food_nutrient.csv'))) {
     const i = ids.indexOf(r.nutrient_id);
     if (i < 0) continue;
-    if (!m.has(r.fdc_id)) m.set(r.fdc_id, [0, 0, 0, 0]);
+    if (!m.has(r.fdc_id)) m.set(r.fdc_id, ids.map(() => 0));
     m.get(r.fdc_id)[i] = Number(r.amount) || 0;
   }
   return m;
@@ -155,6 +164,7 @@ const nut = (dir, ids) => {
 
 const fFoods = csv(F('food.csv'));
 const fNut = nut(fnddsDir, ['208', '203', '205', '204']);
+const fMic = nut(fnddsDir, FNDDS_MICROS);
 const codeOf = new Map(csv(F('survey_fndds_food.csv')).map((r) => [r.fdc_id, r.food_code]));
 const idOfCode = new Map([...codeOf].map(([id, code]) => [code, id]));
 const inputs = new Map();
@@ -184,11 +194,11 @@ fPort.forEach((l) => l.sort((a, b) => a.seq - b.seq));
 const out = [];
 const names = new Set();
 const r1 = (n) => Math.round(n * 10) / 10;
-function push(name, group, diet, n, portions, score) {
+function push(name, group, diet, n, portions, score, micros = NO_MICROS) {
   const key = name.toLowerCase();
   if (names.has(key)) return false;
   names.add(key);
-  out.push([name, group, diet, Math.round(n[0]), r1(n[1]), r1(n[2]), r1(n[3]), portions, score]);
+  out.push([name, group, diet, Math.round(n[0]), r1(n[1]), r1(n[2]), r1(n[3]), portions, score, micros.map(tidy)]);
   return true;
 }
 
@@ -200,7 +210,7 @@ for (const [name, source, group, portions, per100] of PICKS) {
   if (!f || !fNut.has(f.fdc_id)) { missing.push(source); continue; }
   if (!(group in G)) throw new Error(`Unknown group ${group}`);
   const diet = Math.max(dietOf(f.fdc_id, source), isMeat(name) ? 2 : 0);
-  push(name, G[group], diet, per100 ?? fNut.get(f.fdc_id), portions ?? tidyPortions(fPort.get(f.fdc_id) ?? [], group), 3);
+  push(name, G[group], diet, per100 ?? fNut.get(f.fdc_id), portions ?? tidyPortions(fPort.get(f.fdc_id) ?? [], group), 3, fMic.get(f.fdc_id));
 }
 if (missing.length) {
   for (const m of missing) {
@@ -219,12 +229,13 @@ for (const f of fFoods) {
   if (n[0] < 5) continue;
   const portions = tidyPortions(fPort.get(f.fdc_id) ?? [], group);
   if (!portions.length) continue;
-  push(clean(f.description), group, dietOf(f.fdc_id, f.description), n, portions, STAPLE.has(group) ? 1 : 0);
+  push(clean(f.description), group, dietOf(f.fdc_id, f.description), n, portions, STAPLE.has(group) ? 1 : 0, fMic.get(f.fdc_id));
 }
 const fromFndds = out.length;
 
 // 3. Fast food, restaurant and packaged snacks from SR Legacy.
 const srNut = nut(srDir, ['1008', '1003', '1005', '1004']);
+const srMic = nut(srDir, SR_MICROS);
 const srPort = new Map();
 for (const r of csv(S('food_portion.csv'))) {
   if (!srPort.has(r.fdc_id)) srPort.set(r.fdc_id, []);
@@ -237,7 +248,7 @@ for (const f of csv(S('food.csv'))) {
   if (group === undefined || DROP.test(f.description) || !srNut.has(f.fdc_id)) continue;
   const portions = tidyPortions(srPort.get(f.fdc_id) ?? [], group);
   if (!portions.length) continue;
-  push(clean(f.description), group, isMeat(f.description) ? 2 : isEgg(f.description) ? 1 : 0, srNut.get(f.fdc_id), portions, 0);
+  push(clean(f.description), group, isMeat(f.description) ? 2 : isEgg(f.description) ? 1 : 0, srNut.get(f.fdc_id), portions, 0, srMic.get(f.fdc_id));
 }
 
 writeFileSync('src/data/foods.json', JSON.stringify({ groups: GROUPS, foods: out }));

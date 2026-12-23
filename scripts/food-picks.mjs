@@ -133,6 +133,7 @@ export const PICKS = [
   ['Clif bar', 'Nutrition bar (Clif Bar)', X, [['1 bar', 68]]],
   ['Popcorn', 'Popcorn, NFS', X, [['3 cups', 33], ['1 big bowl (6 cups)', 66]]],
   ['Dark chocolate', 'Dark chocolate candy', X, [['3 squares (30 g)', 30]]],
+  ['Water', 'Water, tap', K, [['1 glass (250 ml)', 250], ['1 bottle (500 ml)', 500], ['1 big bottle (1 L)', 1000]]],
   ['Orange juice', 'Orange juice, 100%, NFS', K, [['1 cup', 249], ['1 big glass (500 ml)', 520]]],
   ['Sports drink (Gatorade)', 'Sports drink (Gatorade G)', K, [['1 bottle (591 ml)', 600], ['1 cup', 245]]],
   ['Fruit smoothie', 'Fruit smoothie, with whole fruit and dairy', K, [['1 cup', 240], ['1 big glass (500 ml)', 500]]],
