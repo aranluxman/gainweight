@@ -3,6 +3,8 @@ import type { DateKey, Diet, FridgeItem, MealId, Nutrition, PrepState } from './
 import { addDays, daysBetween, fromKey } from './dates';
 
 export interface PrepItem extends Required<Nutrition> {
+  /** What's in it, when the name doesn't say. */
+  what?: string;
   id: string;
   name: string;
   meal: MealId;
@@ -31,6 +33,8 @@ export interface PrepMenu {
 }
 
 export const PREP_MENUS = menus as unknown as PrepMenu[];
+/** What's inside a prepped portion, by name: "Whole milk, banana, oats, peanut butter". */
+export const WHATS_IN: Record<string, string | undefined> = Object.fromEntries(PREP_MENUS.flatMap((m) => m.items.map((i) => [i.name, i.what])));
 export const AISLES = ['Fridge', 'Fruit and veg', 'Pantry', 'Freezer'];
 
 export const emptyPrep = (): PrepState => ({ bought: [], steps: [], timers: {}, done: [], fridge: [] });
@@ -56,8 +60,8 @@ export function sessionOf(prep: PrepState, sunday: DateKey): PrepState {
 
 /** Turn a finished menu into portions in the fridge, dropping whatever ran out or expired. */
 export function stockFridge(prep: PrepState, menu: PrepMenu, today: DateKey): PrepState {
-  const fresh: FridgeItem[] = menu.items.map(({ id, name, meal, diet, count, keepDays, eggs, calories, protein, carbs, fat }) => ({
-    id: `${today}-${id}`, name, meal, diet, left: count, made: today, useBy: addDays(today, keepDays), eggs, calories, protein, carbs, fat,
+  const fresh: FridgeItem[] = menu.items.map(({ id, name, meal, diet, count, keepDays, eggs, calories, protein, carbs, fat, micros }) => ({
+    id: `${today}-${id}`, name, meal, diet, left: count, made: today, useBy: addDays(today, keepDays), eggs, calories, protein, carbs, fat, micros,
   }));
   return {
     ...prep,

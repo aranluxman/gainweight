@@ -5,6 +5,7 @@ import { guessDiet, isVegDay, maxDiet } from './diet';
 import { nutritionFor, parseDb, searchFoods } from './foods';
 import { badges, bestStreak, dayXp, levelFor, totalXp, XP } from './game';
 import { addEntry, emptyDay, macroGoals, recentFoods, removeEntry } from './logic';
+import { MICROS } from './nutrients';
 import { emptyPrep, inFridge, menuFor, PREP_MENUS, prepSunday, stockFridge } from './prep';
 import { defaultSettings, SEED_RECIPES } from './seed';
 import { exportJSON, importJSON, freshData, loadData, setStorageAdapter } from './storage';
@@ -23,7 +24,8 @@ describe('food database', () => {
   it('has a few thousand foods with sane numbers', () => {
     expect(db.foods.length).toBeGreaterThan(4000);
     for (const f of db.foods) {
-      expect(f.per100[0]).toBeGreaterThan(0);
+      if (f.name !== 'Water') expect(f.per100[0]).toBeGreaterThan(0);
+      expect(f.micros).toHaveLength(MICROS.length);
       expect(f.per100[0]).toBeLessThanOrEqual(902);
       expect(f.portions.length).toBeGreaterThan(0);
     }
@@ -45,7 +47,7 @@ describe('food database', () => {
   });
 
   it('scales nutrition by weight', () => {
-    expect(nutritionFor([200, 10, 20, 5], 150)).toEqual({ calories: 300, protein: 15, carbs: 30, fat: 7.5 });
+    expect(nutritionFor({ per100: [200, 10, 20, 5] }, 150)).toEqual({ calories: 300, protein: 15, carbs: 30, fat: 7.5 });
   });
 });
 

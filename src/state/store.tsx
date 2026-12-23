@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { AppData, ChecklistId, DateKey, DayLog, Food, FoodEntry, FridgeItem, PrepState, Recipe, Settings } from '../lib/types';
+import type { Activity, AppData, ChecklistId, DateKey, DayLog, Food, FoodEntry, FridgeItem, PrepState, Recipe, Settings } from '../lib/types';
 import { loadData, resetData, saveData } from '../lib/storage';
 import { addEntry, emptyDay, removeEntry } from '../lib/logic';
+import { fillMicros, type FoodDb } from '../lib/foods';
 import { uid } from '../lib/id';
 
 interface Store {
@@ -12,6 +13,11 @@ interface Store {
   addFood: (date: DateKey, entry: Omit<FoodEntry, 'id'>) => () => void;
   /** Removes a logged food. Returns an undo. */
   removeFood: (date: DateKey, id: string) => () => void;
+  /** Logs training, which raises that day's calorie goal. Returns an undo. */
+  addActivity: (date: DateKey, a: Omit<Activity, 'id'>) => () => void;
+  removeActivity: (date: DateKey, id: string) => () => void;
+  toggleStar: (name: string) => void;
+  fillVitamins: (db: FoodDb) => void;
   addWeighIn: (date: DateKey, weight: number) => void;
   removeWeighIn: (id: string) => void;
   saveRecipe: (recipe: Recipe) => void;
@@ -83,6 +89,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (entry) updateDay(date, (day) => ({ ...day, food: [...day.food, entry], eggs: Math.min(30, day.eggs + (entry.eggs ?? 0)) }));
         };
       },
+      addActivity: (date, a) => {
+        const id = uid();
+        updateDay(date, (day) => ({ ...day, activities: [...(day.activities ?? []), { ...a, id }] }));
+        return () => updateDay(date, (day) => ({ ...day, activities: day.activities?.filter((x) => x.id !== id) }));
+      },
+      removeActivity: (date, id) => {
+        const gone = ref.current.days[date]?.activities?.find((x) => x.id === id);
+        updateDay(date, (day) => ({ ...day, activities: day.activities?.filter((x) => x.id !== id) }));
+        return () => {
+          if (gone) updateDay(date, (day) => ({ ...day, activities: [...(day.activities ?? []), gone] }));
+        };
+      },
+      toggleStar: (name) =>
+        update((d) => {
+          const { starred } = d.settings;
+          return { ...d, settings: { ...d.settings, starred: starred.includes(name) ? starred.filter((x) => x !== name) : [...starred, name] } };
+        }),
+      fillVitamins: (db) => update((d) => ({ ...d, days: fillMicros(d.days, db), microsFilled: true })),
       addWeighIn: (date, weight) =>
         update((d) => ({
           ...d,
@@ -110,7 +134,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       swapChallenge: (date) => updateDay(date, (day) => ({ ...day, challenge: undefined, swaps: (day.swaps ?? 0) + 1 })),
       updatePrep: (fn) => update((d) => ({ ...d, prep: fn(d.prep) })),
       eatPortion: (date, item) => {
-        const { meal, name, calories, protein, carbs, fat, eggs } = item;
+        const { meal, name, calories, protein, carbs, fat, eggs, micros } = item;
         const id = uid();
         const ticked = ref.current.days[date]?.checks[meal] ?? false;
         const stock = (sign: 1 | -1) => (d: AppData) => ({
@@ -119,7 +143,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         });
         update(stock(-1));
         updateDay(date, (day) => {
-          const next = addEntry(day, { id, meal, name, calories, protein, carbs, fat, eggs, portion: 'Meal prep' });
+          const next = addEntry(day, { id, meal, name, calories, protein, carbs, fat, eggs, micros, portion: 'Meal prep' });
           return meal === 'breakfast' || meal === 'lunch' || meal === 'smoothie' ? { ...next, checks: { ...next.checks, [meal]: true } } : next;
         });
         return () => {

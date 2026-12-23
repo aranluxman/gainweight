@@ -65,6 +65,20 @@ export function macroGoals({ calorieGoal, proteinGoal }: Pick<Settings, 'calorie
   return { protein: proteinGoal, carbs, fat };
 }
 
+/** Extra calories burned by training that day. */
+export const burned = (day: DayLog | undefined) => (day?.activities ?? []).reduce((n, a) => n + a.calories, 0);
+
+/** Train more, eat more: the day's calorie goal goes up by what you burned. */
+export const dayGoal = (settings: Pick<Settings, 'calorieGoal'>, day: DayLog | undefined) => settings.calorieGoal + burned(day);
+
+/**
+ * Calories burned on top of just resting: (MET - 1) x kg x hours.
+ * Worked out here, so your weight never leaves the phone.
+ */
+export function caloriesBurned(met: number, minutes: number, pounds: number): number {
+  return Math.min(1500, Math.max(0, Math.round((((met - 1) * pounds) / 2.2046) * (minutes / 60) / 5) * 5));
+}
+
 export interface WeightPoint {
   date: DateKey;
   weight: number;

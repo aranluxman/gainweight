@@ -4,7 +4,7 @@ import { PrimaryButton } from '../components/ui';
 import { BadgeGlyph } from '../components/BadgeGlyph';
 import type { BadgeIcon } from '../lib/game';
 import { badges, levelFor, totalXp } from '../lib/game';
-import { computeStreak, dayTotals, isDayComplete, requiredItems } from '../lib/logic';
+import { computeStreak, dayGoal, dayTotals, isDayComplete, requiredItems } from '../lib/logic';
 import type { AppData, DateKey } from '../lib/types';
 import { useStore } from './store';
 
@@ -127,7 +127,8 @@ function snapshot(data: AppData, today: DateKey) {
   const required = requiredItems(data.settings);
   return {
     complete: isDayComplete(day, required),
-    fuelled: dayTotals(day).calories >= data.settings.calorieGoal,
+    fuelled: dayTotals(day).calories >= dayGoal(data.settings, day),
+    goal: dayGoal(data.settings, day),
     level: levelFor(totalXp(data)),
     streak: computeStreak(data.days, required, today),
     days: Object.keys(data.days).length,
@@ -155,8 +156,9 @@ export function useWins(today: DateKey) {
     const wins: Celebration[] = [];
     if (s.complete && !before.s.complete && once(`day-${today}`))
       wins.push({ title: 'Full day done', sub: s.streak > 1 ? `Every meal and the smoothie. That’s ${s.streak} days in a row.` : 'Every meal and the smoothie. This is how it’s built.', icon: 'flame' });
-    if (s.fuelled && !before.s.fuelled && once(`fuel-${today}`))
-      wins.push({ title: 'Calorie goal hit', sub: `${data.settings.calorieGoal.toLocaleString('en-CA')} calories in. The delivery truck showed up.`, icon: 'target' });
+    // Deleting a workout lowers the goal: that's not a win.
+    if (s.fuelled && !before.s.fuelled && s.goal >= before.s.goal && once(`fuel-${today}`))
+      wins.push({ title: 'Calorie goal hit', sub: `${dayGoal(data.settings, data.days[today]).toLocaleString('en-CA')} calories in. The delivery truck showed up.`, icon: 'target' });
     if (s.level.level > before.s.level.level && once(`level-${s.level.level}`))
       wins.push({ title: `Level ${s.level.level}`, sub: `You’re a ${s.level.title} now.`, icon: 'bolt' });
     for (const b of fresh) if (once(b.id)) wins.push({ title: b.name, sub: `New badge: ${b.how.toLowerCase()}.`, icon: b.icon });

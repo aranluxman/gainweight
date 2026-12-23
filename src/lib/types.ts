@@ -15,6 +15,8 @@ export interface Nutrition {
   /** Missing on entries logged before carbs and fat existed. */
   carbs?: number;
   fat?: number;
+  /** Vitamins and minerals, in the order of MICROS. Missing on foods you typed in yourself. */
+  micros?: number[];
 }
 
 export interface FoodEntry extends Nutrition {
@@ -27,10 +29,19 @@ export interface FoodEntry extends Nutrition {
   eggs?: number;
 }
 
+/** Training that burned extra calories, so that day's goal goes up. */
+export interface Activity {
+  id: string;
+  name: string;
+  minutes: number;
+  calories: number;
+}
+
 export interface DayLog {
   checks: Partial<Record<ChecklistId, boolean>>;
   eggs: number;
   food: FoodEntry[];
+  activities?: Activity[];
   /** Id of the daily challenge finished that day. */
   challenge?: string;
   /** How many times today's challenge was swapped. */
@@ -79,6 +90,8 @@ export interface Settings {
   vegDays: number[];
   /** Are eggs fine on meat-free days? */
   vegEggs: boolean;
+  /** Names of foods from the list that sit on top of Log food. */
+  starred: string[];
 }
 
 /** A prepped portion waiting in the fridge. */
@@ -120,4 +133,6 @@ export interface AppData {
   prep: PrepState;
   /** Badges already celebrated. */
   badges: string[];
+  /** Vitamins were filled in on food logged before the app tracked them. */
+  microsFilled?: boolean;
 }
