@@ -2,7 +2,6 @@
 import type { MealId } from './types';
 import { MEALS } from './seed';
 import { MICROS, tidy } from './nutrients';
-import { appCode } from './storage';
 
 export interface AiFood {
   name: string;
@@ -35,10 +34,7 @@ export class AiError extends Error {
 }
 
 export const AI_ERRORS: Record<string, [title: string, body: string]> = {
-  setup: ['AI isn’t switched on yet', 'Add OPENAI_API_KEY and APP_CODE in Cloudflare, then redeploy. The steps are in the README.'],
-  'setup-key': ['The OpenAI key is missing', 'In Cloudflare, add a secret named exactly OPENAI_API_KEY under Production, then redeploy.'],
-  'setup-code': ['The app code is missing', 'In Cloudflare, add a secret named exactly APP_CODE under Production, then redeploy.'],
-  'setup-short': ['The app code is too short', 'Make APP_CODE at least 8 characters in Cloudflare, then redeploy.'],
+  setup: ['AI isn’t switched on yet', 'In Cloudflare, add a secret named exactly OPENAI_API_KEY under Production, then redeploy.'],
   offline: ['No internet', 'The AI needs a connection. Log food works offline.'],
   slow: ['That took too long', 'Try again, or use Log food.'],
   busy: ['OpenAI is busy', 'Wait a minute and try again.'],
@@ -54,7 +50,7 @@ export async function askAi(input: { text?: string; image?: string }, signal?: A
   try {
     res = await fetch('/api/log', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-app-code': encodeURIComponent(appCode.get()) },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify(input),
       signal,
     });

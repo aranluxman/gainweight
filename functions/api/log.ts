@@ -1,18 +1,15 @@
 /**
  * POST /api/log: turns a photo or a sentence into foods and workouts, using OpenAI.
  *
- * Runs on Cloudflare, so the OpenAI key never reaches the phone. Two secrets, set in the
- * Cloudflare dashboard (Settings > Variables and Secrets):
- *   OPENAI_API_KEY  your OpenAI key
- *   APP_CODE        a password you make up (8+ characters). The app asks for it once.
- *                   Without it, anyone who finds the site could spend your OpenAI credit.
+ * Runs on Cloudflare, so the OpenAI key never reaches the phone. One secret, set in the
+ * Cloudflare dashboard (Settings > Variables and Secrets): OPENAI_API_KEY.
+ * There is no login, so the spending limit on the OpenAI account is the real safety net.
  * Optional: OPENAI_MODEL to use a different model.
  */
 import { MICROS } from '../../src/lib/nutrients';
 
 interface Env {
   OPENAI_API_KEY?: string;
-  APP_CODE?: string;
   OPENAI_MODEL?: string;
 }
 
@@ -58,27 +55,19 @@ Only estimate. Do not comment on the person or their body.`;
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const fail = (status: number, error: string) => reply(status, { error });
 
-/** Compares hashes, so the time it takes says nothing about how close a guess was. */
-async function sameCode(a: string, b: string) {
-  const hash = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
-  const [x, y] = await Promise.all([hash(a), hash(b)]);
-  return x.reduce((d, v, i) => d | (v ^ y[i]), 0) === 0;
+/** Only the app's own page may call this. Stops other websites, not someone faking the header. */
+function fromApp(request: Request) {
+  try {
+    return new URL(request.headers.get('origin') ?? '').host === new URL(request.url).host;
+  } catch {
+    return false;
+  }
 }
 
 export async function onRequestPost({ request, env }: { request: Request; env: Env }): Promise<Response> {
   const key = env.OPENAI_API_KEY?.trim();
-  const code = env.APP_CODE?.trim();
-  // Says which secret needs fixing (never its value), so setup problems are easy to spot.
-  if (!key) return fail(503, code ? 'setup-key' : 'setup');
-  if (!code) return fail(503, 'setup-code');
-  if (code.length < 8) return fail(503, 'setup-short');
-  let given = '';
-  try {
-    given = decodeURIComponent(request.headers.get('x-app-code') ?? '').trim();
-  } catch {
-    // Not something the app sends: treat it as a wrong code.
-  }
-  if (!(await sameCode(given, code))) return fail(401, 'code');
+  if (!key) return fail(503, 'setup');
+  if (!fromApp(request)) return fail(403, 'blocked');
 
   if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return fail(413, 'too-big');
   const raw = await request.text();

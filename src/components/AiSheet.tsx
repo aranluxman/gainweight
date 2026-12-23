@@ -1,18 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Dumbbell, KeyRound, LoaderCircle, Search, TriangleAlert, X } from 'lucide-react';
+import { ArrowUp, Dumbbell, LoaderCircle, Search, TriangleAlert, X } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { MEALS, mealForHour } from '../lib/seed';
 import { aiError, AiError, askAi, shrinkPhoto, type AiActivity, type AiFood } from '../lib/ai';
 import { caloriesBurned, weightSeries } from '../lib/logic';
 import { tidy } from '../lib/nutrients';
-import { appCode } from '../lib/storage';
 import { formatShort } from '../lib/dates';
 import type { DateKey, FoodEntry, MealId } from '../lib/types';
 import { MealIcon } from './FoodIcon';
 import { Sheet } from './Sheet';
 import { Stepper } from './AddFoodSheet';
-import { Chip, Field, IconTile, inputClass, PrimaryButton, SecondaryButton } from './ui';
+import { Chip, IconTile, PrimaryButton, SecondaryButton } from './ui';
 
 export interface AiInput {
   text?: string;
@@ -31,7 +30,7 @@ interface Props {
 }
 
 type Food = AiFood & { key: number; qty: number };
-type Stage = { at: 'working' } | { at: 'code'; wrong: boolean } | { at: 'error'; code: string } | { at: 'review' };
+type Stage = { at: 'working' } | { at: 'error'; code: string } | { at: 'review' };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -65,7 +64,6 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
         if (me.signal.aborted) return;
         setPhoto(image.current);
       }
-      if (!appCode.get()) return setStage({ at: 'code', wrong: false });
       const text = [input.text, correction && `Correction: ${correction}`].filter(Boolean).join('\n');
       const res = await askAi({ image: image.current, text }, me.signal);
       if (me.signal.aborted) return;
@@ -77,8 +75,7 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
       setStage({ at: 'review' });
     } catch (err) {
       if (me.signal.aborted) return;
-      const code = err instanceof AiError ? err.code : 'ai';
-      setStage(code === 'code' ? { at: 'code', wrong: true } : { at: 'error', code });
+      setStage({ at: 'error', code: err instanceof AiError ? err.code : 'ai' });
     }
   };
   useEffect(() => {
@@ -123,7 +120,7 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
     onDone();
   };
 
-  const title = stage.at === 'review' ? 'Check it' : stage.at === 'code' ? 'Unlock the AI' : stage.at === 'error' ? 'Hmm' : 'Working it out';
+  const title = stage.at === 'review' ? 'Check it' : stage.at === 'error' ? 'Hmm' : 'Working it out';
   return (
     <Sheet
       open={open}
@@ -147,30 +144,6 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
           <p className="mt-4 text-[17px] font-semibold">{input.file ? 'Looking at your food' : 'Reading what you wrote'}</p>
           <p className="mt-1 text-[15px] text-muted">Usually a few seconds.</p>
         </div>
-      )}
-
-      {stage.at === 'code' && (
-        <form
-          className="mt-5 space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const code = String(new FormData(e.currentTarget).get('code')).trim();
-            if (!code) return;
-            appCode.set(code);
-            void run();
-          }}
-        >
-          <p className="flex gap-3 text-[15px] leading-relaxed text-muted">
-            <KeyRound size={20} className="mt-0.5 shrink-0" />
-            Type the APP_CODE you set in Cloudflare. You only do this once on this phone. It stops strangers from spending your OpenAI credit.
-          </p>
-          <Field label="App code">
-            <input name="code" type="password" autoComplete="off" autoCapitalize="none" required className={inputClass} aria-invalid={stage.wrong} />
-          </Field>
-          {stage.wrong && <p role="alert" className="text-[15px] font-medium text-danger">That code didn’t match. Try again.</p>}
-          <PrimaryButton type="submit">Unlock</PrimaryButton>
-          <SecondaryButton className="w-full" onClick={onLogFood}><Search size={18} /> Log food instead</SecondaryButton>
-        </form>
       )}
 
       {stage.at === 'error' && (

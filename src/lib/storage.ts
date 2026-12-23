@@ -161,23 +161,3 @@ export function resetData(): AppData {
   adapter.clear();
   return freshData();
 }
-
-/** The code that unlocks the AI. Kept apart from your log, so it never ends up in a backup file. */
-const CODE_KEY = 'gaintrack:code';
-export const appCode = {
-  get: () => {
-    try {
-      return localStorage.getItem(CODE_KEY) ?? '';
-    } catch {
-      return '';
-    }
-  },
-  set: (code: string) => {
-    try {
-      if (code) localStorage.setItem(CODE_KEY, code);
-      else localStorage.removeItem(CODE_KEY);
-    } catch {
-      /* private mode: it just asks again next time */
-    }
-  },
-};

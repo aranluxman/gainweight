@@ -114,9 +114,9 @@ describe('cleaning up AI answers', () => {
 });
 
 describe('POST /api/log', () => {
-  const env = { OPENAI_API_KEY: 'sk-test', APP_CODE: 'sprint-code-1' };
-  const ask = (body: unknown, code = env.APP_CODE, e: object = env) =>
-    onRequestPost({ request: new Request('https://x.test/api/log', { method: 'POST', headers: { 'x-app-code': encodeURIComponent(code) }, body: typeof body === 'string' ? body : JSON.stringify(body) }), env: e });
+  const env = { OPENAI_API_KEY: 'sk-test' };
+  const ask = (body: unknown, origin = 'https://x.test', e: object = env) =>
+    onRequestPost({ request: new Request('https://x.test/api/log', { method: 'POST', headers: origin ? { origin } : {}, body: typeof body === 'string' ? body : JSON.stringify(body) }), env: e });
   const answer = (value: unknown, status = 'completed') =>
     Response.json({ status, output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text: JSON.stringify(value) }] }] });
   const openai = vi.fn();
@@ -128,13 +128,9 @@ describe('POST /api/log', () => {
   afterEach(() => vi.unstubAllGlobals());
   const error = async (r: Response) => [r.status, ((await r.json()) as { error: string }).error];
 
-  it('stays shut until both secrets exist, and to anyone without the code', async () => {
-    expect(await error(await ask({ text: 'eggs' }, 'x', {}))).toEqual([503, 'setup']);
-    expect(await error(await ask({ text: 'eggs' }, '', { OPENAI_API_KEY: 'sk-test' }))).toEqual([503, 'setup-code']);
-    expect(await error(await ask({ text: 'eggs' }, env.APP_CODE, { APP_CODE: env.APP_CODE }))).toEqual([503, 'setup-key']);
-    expect(await error(await ask({ text: 'eggs' }, 'short', { ...env, APP_CODE: 'short' }))).toEqual([503, 'setup-short']);
-    expect(await error(await ask({ text: 'eggs' }, 'sprint-code-2'))).toEqual([401, 'code']);
-    expect(await error(await ask({ text: 'eggs' }, ''))).toEqual([401, 'code']);
+  it('needs the key, and only answers the app itself', async () => {
+    expect(await error(await ask({ text: 'eggs' }, undefined, {}))).toEqual([503, 'setup']);
+    for (const o of ['https://evil.test', 'null', '']) expect(await error(await ask({ text: 'eggs' }, o)), o).toEqual([403, 'blocked']);
     expect(openai).not.toHaveBeenCalled();
   });
 

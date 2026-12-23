@@ -16,15 +16,14 @@ Built with Vite, React, TypeScript, Tailwind CSS v4 and Recharts. Data lives in 
 The phone sends the photo or sentence to `/api/log`, a small Cloudflare function (`functions/api/log.ts`). That function holds the OpenAI key, so the key is never in the app or in this repo.
 
 1. Make a key at https://platform.openai.com/api-keys. Under Limits, set a small monthly budget.
-2. In Cloudflare: Workers & Pages → `gainweight` → Settings → Variables and Secrets → Add. Choose type **Secret** for both:
-   - `OPENAI_API_KEY`: the key.
-   - `APP_CODE`: a password you make up, 8 or more characters. Without it, anyone who finds the site could spend your credit.
-3. Deployments → the latest one → Retry deployment. Secrets only reach new deployments.
-4. In the app, type something in the box on Home. It asks for the APP_CODE once per phone.
+2. In Cloudflare: Workers & Pages → `gainweight` → Settings → Variables and Secrets → Add. Type **Secret**, name `OPENAI_API_KEY`, value: the key.
+3. Deployments → the latest `main` one → Retry deployment. Secrets only reach new deployments.
+
+There is no login, so keep that OpenAI budget small: the endpoint ignores other websites, but a determined person could still call it.
 
 It uses `gpt-6.1-terra`. To change that, add `OPENAI_MODEL` as another secret. Photos are shrunk and stripped of location on the phone first, and requests are sent with `store: false`.
 
-To try it on your computer, put both secrets in a file called `.dev.vars` (git ignores it), then:
+To try it on your computer, put `OPENAI_API_KEY=...` in a file called `.dev.vars` (git ignores it), then:
 
 ```bash
 npm run build && npx wrangler@4 pages dev dist
