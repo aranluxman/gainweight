@@ -68,7 +68,10 @@ async function sameCode(a: string, b: string) {
 export async function onRequestPost({ request, env }: { request: Request; env: Env }): Promise<Response> {
   const key = env.OPENAI_API_KEY?.trim();
   const code = env.APP_CODE?.trim();
-  if (!key || !code || code.length < 8) return fail(503, 'setup');
+  // Says which secret needs fixing (never its value), so setup problems are easy to spot.
+  if (!key) return fail(503, code ? 'setup-key' : 'setup');
+  if (!code) return fail(503, 'setup-code');
+  if (code.length < 8) return fail(503, 'setup-short');
   let given = '';
   try {
     given = decodeURIComponent(request.headers.get('x-app-code') ?? '').trim();

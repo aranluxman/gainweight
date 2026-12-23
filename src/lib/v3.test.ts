@@ -130,8 +130,9 @@ describe('POST /api/log', () => {
 
   it('stays shut until both secrets exist, and to anyone without the code', async () => {
     expect(await error(await ask({ text: 'eggs' }, 'x', {}))).toEqual([503, 'setup']);
-    expect(await error(await ask({ text: 'eggs' }, '', { OPENAI_API_KEY: 'sk-test' }))).toEqual([503, 'setup']);
-    expect(await error(await ask({ text: 'eggs' }, 'short', { ...env, APP_CODE: 'short' }))).toEqual([503, 'setup']);
+    expect(await error(await ask({ text: 'eggs' }, '', { OPENAI_API_KEY: 'sk-test' }))).toEqual([503, 'setup-code']);
+    expect(await error(await ask({ text: 'eggs' }, env.APP_CODE, { APP_CODE: env.APP_CODE }))).toEqual([503, 'setup-key']);
+    expect(await error(await ask({ text: 'eggs' }, 'short', { ...env, APP_CODE: 'short' }))).toEqual([503, 'setup-short']);
     expect(await error(await ask({ text: 'eggs' }, 'sprint-code-2'))).toEqual([401, 'code']);
     expect(await error(await ask({ text: 'eggs' }, ''))).toEqual([401, 'code']);
     expect(openai).not.toHaveBeenCalled();
