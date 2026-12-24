@@ -93,7 +93,7 @@ export function StoreProvider({ user, children, loading, failed, onboarding }: P
         setSync('saved');
         return true;
       } catch (err) {
-        console.error('GainTrack: not saved to the account yet', err instanceof Error ? err.message : '');
+        console.error('FuelFrame: not saved to the account yet', err instanceof Error ? err.message : '');
         setSync('waiting');
         return false;
       }
@@ -118,7 +118,7 @@ export function StoreProvider({ user, children, loading, failed, onboarding }: P
         // A profile that only exists on this phone hasn't been sent yet.
         else dirty.current.add('profile');
       } catch (err) {
-        console.error('GainTrack: could not load the account', err instanceof Error ? err.message : '');
+        console.error('FuelFrame: could not load the account', err instanceof Error ? err.message : '');
         if (!ref.current) setPhase('failed');
       }
     });

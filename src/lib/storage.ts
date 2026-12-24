@@ -15,6 +15,7 @@ export interface Cached {
   /** Changes that haven't reached the account yet. */
   dirty: string[];
 }
+// Still the app's first name: changing it would lose whatever a phone hasn't sent yet.
 const key = (userId: string) => `gaintrack:account:${userId}`;
 
 export function readCache(userId: string): Cached | null {
@@ -34,7 +35,7 @@ export function writeCache(userId: string, { data, dirty }: Cached) {
     // index.html reads this before the app loads, so there's no white flash at night.
     localStorage.setItem('gaintrack:theme', settings.theme);
   } catch (err) {
-    console.error('GainTrack: could not save on this phone', err);
+    console.error('FuelFrame: could not save on this phone', err);
   }
 }
 
@@ -151,4 +152,4 @@ export function fromRow(r: ProfileRow): Settings {
 }
 
 /** Everything the account holds, as one file to keep. */
-export const exportJSON = (data: AppData) => JSON.stringify({ app: 'GainTrack', settings: data.settings, days: data.days, weighIns: data.weighIns, ...toLibrary(data) }, null, 2);
+export const exportJSON = (data: AppData) => JSON.stringify({ app: 'FuelFrame AI', settings: data.settings, days: data.days, weighIns: data.weighIns, ...toLibrary(data) }, null, 2);

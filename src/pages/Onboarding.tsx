@@ -246,7 +246,7 @@ function TooYoung({ userId, onBack }: { userId: string; onBack: () => void }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-[440px] flex-col justify-center px-6 text-center">
       <h1 className="title text-[30px] font-bold">Come back when you’re {MIN_AGE}</h1>
-      <p className="mt-3 text-[16px] leading-relaxed text-muted">GainTrack is for people {MIN_AGE} and older. We’ll delete the account you just made, so we don’t keep your email.</p>
+      <p className="mt-3 text-[16px] leading-relaxed text-muted">FuelFrame AI is for people {MIN_AGE} and older. We’ll delete the account you just made, so we don’t keep your email.</p>
       {error && <p role="alert" className="mt-4 text-[15px] text-danger">That didn’t work. Check your internet and try again.</p>}
       <PrimaryButton className="mt-7" onClick={leave} disabled={busy}>Delete my account</PrimaryButton>
       <SecondaryButton className="mt-2.5 w-full" onClick={onBack}>I typed the wrong age</SecondaryButton>

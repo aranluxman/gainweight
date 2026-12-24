@@ -55,8 +55,8 @@ export function Home({ today, date, onDate, onAdd, onMeal, typed, onTyped, onTel
   return (
     <div>
       <header className="flex items-center justify-between pt-4 pb-4">
-        <h1 className="flex items-center gap-2 text-[26px] font-bold tracking-[-0.035em] max-[359px]:text-[20px]">
-          <Logo size={32} /> GainTrack
+        <h1 className="flex items-center gap-2 text-[22px] font-bold tracking-[-0.035em] whitespace-nowrap max-[359px]:gap-1.5 max-[359px]:text-[17px]">
+          <Logo size={32} /> FuelFrame AI
         </h1>
         <div className="flex items-center gap-2.5">
         <button onClick={() => onGo('progress')} aria-label={`${streak} day streak. See progress`} className="press flex h-11 items-center gap-1.5 rounded-full bg-card px-4 text-[18px] font-semibold shadow-[0_1px_4px_rgb(0_0_0/0.06)]">

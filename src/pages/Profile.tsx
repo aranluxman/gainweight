@@ -45,7 +45,7 @@ export function Profile({ today }: { today: DateKey }) {
     const url = URL.createObjectURL(new Blob([exportJSON(data)], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `gaintrack-${todayKey()}.json`;
+    a.download = `fuelframe-${todayKey()}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
