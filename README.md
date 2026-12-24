@@ -1,8 +1,8 @@
-# GainTrack
+# FuelFrame AI
 
 Live: **https://gainweight.pages.dev**
 
-Snap a photo of your food and see what it does for your body. A mobile-first PWA with accounts: everyone sees only their own data.
+**Snap. Track. Fuel.** AI-powered food and nutrition tracking: snap a photo of your food and see what it does for your body. A mobile-first PWA with accounts: everyone sees only their own data.
 
 - **Sign in:** email and password, or Google. New people answer a few questions (gender, age, height, weight, goal, diet, how they heard about us) and get a plan.
 - **Home:** calories and macros left, the goals you picked, 12 vitamins and minerals, daily boxes, day streak. Log by photo, by typing, or from 4,567 foods.

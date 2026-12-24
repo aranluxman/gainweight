@@ -68,6 +68,7 @@
   --glass: rgb(255 255 255 / 0.72);
   --glass-sheet: #ffffff;
   --glass-edge: rgb(255 255 255 / 0.9);
+  --lens-shine: rgb(255 255 255 / 0.5);
   --shadow-card: 0 1px 2px rgb(28 26 36 / 0.04);
   --shadow-float: 0 1px 2px rgb(28 26 36 / 0.08), 0 10px 30px rgb(28 26 36 / 0.16);
   --sky: radial-gradient(70% 60% at 100% 0%, #fbe9e2 0%, transparent 70%), radial-gradient(60% 55% at 0% 0%, #d9d9dc 0%, transparent 75%),
@@ -105,6 +106,7 @@
   --glass: rgb(28 35 45 / 0.72);
   --glass-sheet: #12181f;
   --glass-edge: rgb(255 255 255 / 0.1);
+  --lens-shine: rgb(255 255 255 / 0.12);
   --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset;
   --shadow-float: 0 10px 30px rgb(0 0 0 / 0.5);
   --sky: radial-gradient(70% 60% at 100% 0%, #2b1d1c 0%, transparent 70%), radial-gradient(60% 55% at 0% 0%, #1b222c 0%, transparent 75%),
@@ -173,6 +175,52 @@ select {
   /* A bright top edge, like light catching the rim. */
   box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px color-mix(in srgb, var(--glass-edge) 45%, transparent), var(--shadow-float);
 }
+/*
+ * The liquid lens in the tab bar. Script moves it with four numbers:
+ * --p where it is (0 = first tab), --l how far it's lifted (0 to 1), --sx and --sy its stretch.
+ */
+.tabs {
+  --cell: calc((100% - 12px) / 4);
+  --from: calc(6px + (var(--p) + 0.5 - var(--sx) / 2) * var(--cell));
+  --to: calc(6px + (var(--p) + 0.5 + var(--sx) / 2) * var(--cell));
+  touch-action: pan-y;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.tabs-lens {
+  width: var(--cell);
+  transform: translateX(calc(var(--p) * 100%)) scale(var(--sx), var(--sy));
+  background: color-mix(in srgb, var(--fill-2) calc(60% + var(--l) * 40%), transparent);
+  will-change: transform;
+}
+/* The rim: bright where light enters, a soft shadow where it leaves. */
+.tabs-lens::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: calc(0.3 + var(--l) * 0.7);
+  background: radial-gradient(90% 60% at 30% 0%, var(--lens-shine), transparent 70%);
+  box-shadow: inset 0 1.5px 1px var(--glass-edge), inset 0 -1px 1px var(--lens-shine), inset 0 -6px 10px -6px rgb(28 26 36 / 0.22), 0 6px 18px rgb(28 26 36 / calc(var(--l) * 0.22));
+}
+/* Labels outside the lens... */
+.tabs-under {
+  -webkit-mask-image: linear-gradient(to right, #000 var(--from), transparent var(--from), transparent var(--to), #000 var(--to));
+  mask-image: linear-gradient(to right, #000 var(--from), transparent var(--from), transparent var(--to), #000 var(--to));
+}
+/* ...and the same ones seen through it, darker and magnified. */
+.tabs-through {
+  clip-path: inset(calc(50% - var(--sy) * (50% - 6px)) calc(100% - var(--to)) calc(50% - var(--sy) * (50% - 6px)) var(--from) round 999px);
+}
+.tabs-through > div {
+  transform: scale(calc(1 + var(--l) * 0.16));
+  transform-origin: calc(6px + (var(--p) + 0.5) * var(--cell)) 50%;
+}
+/* On Profile no tab is open, so there's no lens until you press the bar. */
+.tabs-none .tabs-lens,
+.tabs-none .tabs-through { opacity: var(--l); }
+.tabs-none .tabs-under { -webkit-mask-image: none; mask-image: none; opacity: calc(1 - var(--l) * 0.4); }
 /* The page fades out under the tab bar instead of being cut off by it. */
 .edge-fade {
   background: linear-gradient(to top, var(--bg) 15%, transparent);

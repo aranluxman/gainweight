@@ -96,7 +96,7 @@ export function SignIn() {
       <div key={mode} className="fade-up">
         <h1 className="title text-[32px] font-bold">{title}</h1>
         <p className="mt-2.5 text-[16px] leading-snug text-muted">
-          {{ in: 'Snap your food, see what it does for you.', up: 'Snap your food, see what it does for you. Free to use.', forgot: 'Tell us your email and we’ll send you a link.' }[mode]}
+          {{ in: 'Snap. Track. Fuel.', up: 'Snap. Track. Fuel. AI-powered food and nutrition tracking.', forgot: 'Tell us your email and we’ll send you a link.' }[mode]}
         </p>
         {google && mode !== 'forgot' && (
           <>
@@ -169,7 +169,7 @@ export function Frame({ children }: { children: ReactNode }) {
     <>
       <div className="sky" aria-hidden />
       <main className="relative mx-auto flex min-h-dvh w-full max-w-[440px] flex-col px-6" style={{ paddingTop: 'calc(var(--safe-t) + 28px)', paddingBottom: 'calc(var(--safe-b) + 28px)' }}>
-        <p className="flex items-center gap-2 text-[20px] font-bold tracking-[-0.03em]"><Logo size={34} /> GainTrack</p>
+        <p className="flex items-center gap-2 text-[20px] font-bold tracking-[-0.03em]"><Logo size={34} /> FuelFrame AI</p>
         <div className="my-auto py-10">{children}</div>
       </main>
     </>

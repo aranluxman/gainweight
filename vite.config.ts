@@ -12,9 +12,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'GainTrack',
-        short_name: 'GainTrack',
-        description: 'Snap your food, see what it does for you. Calories, vitamins, recipes and an AI coach.',
+        name: 'FuelFrame AI',
+        short_name: 'FuelFrame AI',
+        description: 'Snap. Track. Fuel. AI-powered food and nutrition tracking.',
         theme_color: '#e8e5e8',
         background_color: '#ffffff',
         display: 'standalone',
