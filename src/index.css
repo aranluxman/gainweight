@@ -65,7 +65,7 @@
   --carbs: #cf9a10;
   --fat: #5b8bdc;
   --thumb: #ffffff;
-  --glass: rgb(255 255 255 / 0.86);
+  --glass: rgb(255 255 255 / 0.72);
   --glass-sheet: #ffffff;
   --glass-edge: rgb(255 255 255 / 0.9);
   --shadow-card: 0 1px 2px rgb(28 26 36 / 0.04);
@@ -102,7 +102,7 @@
   --danger-soft: #331517;
   --carbs: #bd8a0c;
   --thumb: #333d4a;
-  --glass: rgb(28 35 45 / 0.88);
+  --glass: rgb(28 35 45 / 0.72);
   --glass-sheet: #12181f;
   --glass-edge: rgb(255 255 255 / 0.1);
   --shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset;
@@ -165,14 +165,17 @@ select {
   pointer-events: none;
 }
 
-/* Frosted glass: navigation layer only (tab bar, toasts, sheets), never content */
-.glass,
-.glass-sheet {
-  backdrop-filter: blur(24px) saturate(180%);
-}
+/* Glass: only what floats over the page (tab bar, toasts). Food and text sit on solid backgrounds. */
 .glass {
   background: var(--glass);
-  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--shadow-float);
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  backdrop-filter: blur(28px) saturate(190%);
+  /* A bright top edge, like light catching the rim. */
+  box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px color-mix(in srgb, var(--glass-edge) 45%, transparent), var(--shadow-float);
+}
+/* The page fades out under the tab bar instead of being cut off by it. */
+.edge-fade {
+  background: linear-gradient(to top, var(--bg) 15%, transparent);
 }
 .glass-sheet {
   background: var(--glass-sheet);
@@ -220,40 +223,12 @@ select {
   animation: fade-up 320ms var(--ease-out-quint) both;
 }
 
-/* "+10 XP" lifting off a row you just ticked */
-@keyframes xp-rise {
-  0% { opacity: 0; transform: translateY(4px); }
-  20% { opacity: 1; transform: translateY(-4px); }
-  70% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-26px); }
-}
-.xp-rise {
-  animation: xp-rise 1100ms var(--ease-out-quint) both;
-}
-
 @keyframes flame {
   0%, 100% { transform: scale(1) rotate(0); }
   40% { transform: scale(1.25) rotate(-7deg); }
 }
 .flame-burst {
   animation: flame 600ms var(--ease-out-quint);
-}
-
-/* Celebration card and its badge */
-@keyframes party-in {
-  from { opacity: 0; transform: scale(0.9) translateY(24px); }
-  to { opacity: 1; transform: none; }
-}
-.party-in {
-  animation: party-in 460ms var(--ease-out-quint) both;
-}
-@keyframes medal {
-  0% { transform: scale(0.3) rotate(-25deg); opacity: 0; }
-  60% { transform: scale(1.1) rotate(5deg); opacity: 1; }
-  100% { transform: none; }
-}
-.medal {
-  animation: medal 620ms 120ms var(--ease-out-quint) both;
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -272,12 +247,12 @@ a:focus-visible {
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
-  .xp-rise { display: none; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .glass, .glass-sheet {
+  .glass {
     background: var(--card);
+    -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
 }

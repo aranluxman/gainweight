@@ -4,7 +4,7 @@ import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { MEALS, mealForCategory, mealForHour } from '../lib/seed';
 import { nutritionFor, normal, searchFoods, useFoodDb, type DbFood } from '../lib/foods';
-import { dietOf, maxDiet as maxDietOn } from '../lib/diet';
+import { dietOf, dietWord, maxDiet as maxDietOn } from '../lib/diet';
 import { inFridge } from '../lib/prep';
 import { recentFoods, round1 } from '../lib/logic';
 import { formatShort } from '../lib/dates';
@@ -124,10 +124,10 @@ function Picker({ date, today, initialMeal }: { date: DateKey; today: DateKey; i
         <div className="mb-2 flex items-center gap-3 rounded-[20px] bg-accent-soft px-4 py-3">
           <Leaf size={18} className="shrink-0 text-accent-text" />
           <p className="flex-1 text-[14px] leading-snug">
-            <b className="font-semibold">Veggie day.</b> {showAll ? 'Showing everything.' : `Meat and fish${dayMax === 0 ? ' and eggs' : ''} are hidden.`}
+            <b className="font-semibold">{dietWord(data.settings)} day.</b> {showAll ? 'Showing everything.' : `${dayMax < 0 ? 'Meat, fish, eggs and dairy' : dayMax === 0 ? 'Meat, fish and eggs' : 'Meat and fish'} are hidden.`}
           </p>
           <button onClick={() => setShowAll(!showAll)} className="press h-10 shrink-0 px-1 text-[14px] font-semibold text-accent-text">
-            {showAll ? 'Hide meat' : 'Show all'}
+            {showAll ? 'Hide again' : 'Show all'}
           </button>
         </div>
       )}
@@ -185,7 +185,7 @@ function Picker({ date, today, initialMeal }: { date: DateKey; today: DateKey; i
       {!db && <p className="py-10 text-center text-[15px] text-muted">{failed ? 'Couldn’t load the food list. Connect to the internet once and reopen this.' : 'Loading foods…'}</p>}
       {db && words.length > 0 && !results.length && !mine.length && !recipes.length && (
         <p className="pt-8 pb-2 text-center text-[15px] text-muted">
-          Nothing called “{query.trim()}”{max < 2 ? ' without meat' : ''}. Add it once and it’s saved.
+          Nothing called “{query.trim()}”{max < 2 ? ' that fits today' : ''}. Add it once and it’s saved.
         </p>
       )}
       <SecondaryButton className="mt-4 w-full" onClick={() => setCustom(true)}>
@@ -349,7 +349,7 @@ function CustomFood({ name: initial, label, onBack, onAdd }: { name: string; lab
     <form onSubmit={submit} className="fade-up space-y-4">
       <BackButton onClick={onBack} />
       <Field label="Name">
-        <input ref={first} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="e.g. Amma’s chicken curry" required />
+        <input ref={first} value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="e.g. Grandma’s curry" required />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         {field('calories', 'Calories', true)}

@@ -1,30 +1,31 @@
-// Renders public/favicon.svg into the PNG icons the PWA manifest needs.
-// Usage: node scripts/make-icons.mjs  (uses the Playwright Chromium on this machine)
+// Turns one picture into every icon the app needs.
+// Usage: npm run icons -- path/to/icon.png   (square, 1024 x 1024 or bigger, picture right to the edges)
+// Without a path it uses assets/icon.png if it's there, otherwise assets/icon.svg.
 import { createRequire } from 'node:module';
+import { existsSync, readFileSync } from 'node:fs';
+import { extname, resolve } from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 
-const svg = readFileSync(resolve('public/favicon.svg'), 'utf8');
-const maskable = svg.replace('rx="112"', 'rx="0"').replace(/<path|<circle/g, (m) => m).replace(
-  '<rect width="512" height="512" rx="0" fill="url(#bg)"/>',
-  '<rect width="512" height="512" fill="url(#bg)"/><g transform="translate(51.2 51.2) scale(0.8)">',
-).replace('</svg>', '</g></svg>');
+const file = process.argv[2] ?? (existsSync('assets/icon.png') ? 'assets/icon.png' : 'assets/icon.svg');
+const type = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' }[extname(file).toLowerCase()];
+if (!type) throw new Error('Use a PNG, JPG, WebP or SVG');
+const src = `data:${type};base64,${readFileSync(resolve(file)).toString('base64')}`;
 
 const targets = [
-  { file: 'pwa-192.png', size: 192, src: svg },
-  { file: 'pwa-512.png', size: 512, src: svg },
-  { file: 'apple-touch-icon.png', size: 180, src: maskable },
-  { file: 'pwa-maskable-512.png', size: 512, src: maskable },
+  { file: 'favicon.png', size: 64, radius: '22%' },
+  { file: 'pwa-192.png', size: 192, radius: '22%' },
+  { file: 'pwa-512.png', size: 512, radius: '22%' },
+  // Phones cut these to shape themselves, so they go right to the edges.
+  { file: 'apple-touch-icon.png', size: 180, radius: '0' },
+  { file: 'pwa-maskable-512.png', size: 512, radius: '0' },
 ];
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
 for (const t of targets) {
   await page.setViewportSize({ width: t.size, height: t.size });
-  await page.setContent(
-    `<html><body style="margin:0;background:transparent">${t.src.replace('<svg ', `<svg width="${t.size}" height="${t.size}" `)}</body></html>`,
-  );
+  await page.setContent(`<body style="margin:0;background:${t.radius === '0' ? '#0f1512' : 'transparent'}"><img src="${src}" style="display:block;width:100vw;height:100vh;object-fit:cover;border-radius:${t.radius}">`);
+  await page.locator('img').evaluate((img) => img.decode());
   await page.screenshot({ path: resolve('public', t.file), omitBackground: true });
   console.log('wrote', t.file);
 }

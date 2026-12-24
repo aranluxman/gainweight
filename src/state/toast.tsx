@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Check } from 'lucide-react';
 
 interface ToastInput {
@@ -27,7 +28,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={show}>
       {children}
-      <div
+      {/* On the body, so Undo still works while a sheet has the page behind it switched off. */}
+      {createPortal(<div
         aria-live="polite"
         className="pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-4"
         style={{ top: 'calc(var(--safe-t) + 10px)' }}
@@ -35,7 +37,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toast && (
           <div
             key={toast.id}
-            className="glass-sheet drop-in pointer-events-auto flex w-full max-w-[420px] items-center gap-3 rounded-[24px] py-2.5 pr-2 pl-4"
+            className="glass drop-in pointer-events-auto flex w-full max-w-[420px] items-center gap-3 rounded-[24px] py-2.5 pr-2 pl-4"
           >
             <span className="grid size-6 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-text">
               <Check size={14} strokeWidth={3} />
@@ -54,7 +56,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             )}
           </div>
         )}
-      </div>
+      </div>, document.body)}
     </Ctx.Provider>
   );
 }

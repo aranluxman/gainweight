@@ -2,24 +2,41 @@
 
 Live: **https://gainweight.pages.dev**
 
-A mobile-first PWA for healthy weight gain (about 0.5 lb a week). The scale only tells you if it's working: eating is what does it. So the app is built around a few boxes you tick every day.
+Snap a photo of your food and see what it does for your body. A mobile-first PWA with accounts: everyone sees only their own data.
 
-- **Home:** calories, protein, carbs and fat left, day strip, daily boxes, eggs, daily challenge, quote, food log, a nutrition pie and 12 vitamins and minerals. The + button takes a photo or searches 4,567 foods, with your starred ones on top. A box lets you type "3 eggs and 2 cups of rice" or "1 hour of track".
-- **Meals:** 61 easy recipes, an "I'm hungry" picker, and Sunday meal prep (shopping list, step-by-step timers, portions left in the fridge).
-- **Progress:** weigh-ins, chart against the goal line, consistency grid, eggs per week.
-- **Profile:** level, badges, goals, veggie days, light/dark theme, tips, backup.
+- **Sign in:** email and password, or Google. New people answer a few questions (gender, age, height, weight, goal, diet, how they heard about us) and get a plan.
+- **Home:** calories and macros left, the goals you picked, 12 vitamins and minerals, daily boxes, day streak. Log by photo, by typing, or from 4,567 foods.
+- **Meal details:** tap any meal for its photos, what it does for your body, how you'll likely feel, and a chat about it.
+- **Meals:** 61 recipes, plus your own from a photo or a YouTube link, and Sunday meal prep.
+- **Coach:** your averages over the last days, and an AI report on what to eat more of, ease off, and why.
+- **Progress:** weigh-ins and a week view of the goals you choose.
+- **Profile:** photo, goals, diet days, theme, download or delete your data.
 
-Built with Vite, React, TypeScript, Tailwind CSS v4 and Recharts. Data lives in `localStorage` on your phone: no login, no tracking. Works offline, food search included. Only the AI part (photos and typed sentences) needs internet.
+Built with Vite, React, TypeScript, Tailwind CSS v4, Recharts, Supabase and Cloudflare Pages. Changes save on the phone first and sync to the account, so logging by hand works offline.
+
+### Safety rules built in
+
+- 13 and older only. Nobody under 18 gets a calorie cut: picking "lose" gives a balanced plan (`src/lib/plan.ts`, and again in `server/ai.ts`).
+- Adults lose a pound a week at most, never under 1,200 (women) or 1,500 (men) calories, and never toward an underweight goal.
+- The AI never diagnoses, and never suggests skipping meals, fasting or pills.
+
+## Set up accounts (Supabase)
+
+The tables, security rules and private photo storage are in `supabase/migrations`, already applied to the live project. The URL and public key are in `src/lib/config.ts`; both are safe to publish. Never put a `service_role` or secret key in this repo.
+
+1. **Links in emails:** Supabase → Authentication → URL Configuration. Site URL `https://gainweight.pages.dev`. Add redirect URLs `https://gainweight.pages.dev/**` and `http://localhost:5173/**`.
+2. **Google button:** in Google Cloud Console make an OAuth client (type Web application) with the redirect URI `https://ppicrehjgdldxsettpfq.supabase.co/auth/v1/callback`. Paste its client ID and secret in Supabase → Authentication → Sign In / Providers → Google. The button appears by itself.
+3. **Email sender, before a real launch:** Supabase's own sender is for testing and only sends a few emails an hour. Add a mail service in Supabase under Authentication → Emails → SMTP Settings.
 
 ## Switch on the AI (photos and the text box)
 
-The phone sends the photo or sentence to `/api/log`, a small Cloudflare function (`functions/api/log.ts`). That function holds the OpenAI key, so the key is never in the app or in this repo.
+The app talks to four small Cloudflare functions in `functions/api`: `log` (photo or sentence to food), `meal` (chat), `recipe` (photo or video to recipe) and `coach` (diet report). They hold the OpenAI key, so it is never in the app or in this repo.
 
 1. Make a key at https://platform.openai.com/api-keys. Under Limits, set a small monthly budget.
 2. In Cloudflare: Workers & Pages → `gainweight` → Settings → Variables and Secrets → Add. Type **Secret**, name `OPENAI_API_KEY`, value: the key.
 3. Deployments → the latest `main` one → Retry deployment. Secrets only reach new deployments.
 
-There is no login, so keep that OpenAI budget small: the endpoint ignores other websites, but a determined person could still call it.
+Every request needs a signed-in account and counts against a daily limit per person: 15 scans, typed logs or recipe drafts, 20 chat messages and 1 report. Change the limits in the `use_ai` function in the database. Limits are per person, so keep a monthly budget on the OpenAI account too.
 
 It uses `gpt-6.1-terra`. To change that, add `OPENAI_MODEL` as another secret. Photos are shrunk and stripped of location on the phone first, and requests are sent with `store: false`.
 
@@ -41,7 +58,7 @@ npm run dev
 Open the URL it prints (usually http://localhost:5173). In Chrome DevTools, switch to a 390px phone view.
 
 ```bash
-npm test          # unit tests (streak, eggs, gain, search, veggie days, XP, prep, save upgrades)
+npm test          # unit tests (plan and safety rules, sync, search, diets, goals, AI functions)
 npm run build     # type check + production build into dist/
 npm run preview   # serve the production build, service worker included
 ```
@@ -68,35 +85,38 @@ That builds the app and uploads `dist/` to the `gainweight` Pages project. `publ
 
 Open the live URL in Safari, tap Share, then **Add to Home Screen**. It opens full screen and works without internet.
 
-## Your data
+## App icon
 
-Everything is saved on the phone you use. Back it up with Profile → Export a backup, and restore it there too. Clearing Safari's website data deletes it, so export now and then.
+Use one square picture, 1024 x 1024 or bigger, that goes right to the edges (no rounded corners, no see-through parts). Save it as `assets/icon.png`, then:
+
+```bash
+npm run icons
+```
+
+That makes every size in `public/`. It needs Playwright on your computer.
 
 ## Project layout
 
 ```
 src/
-  data/            generated: foods.json, recipes.json, prep.json (don't edit by hand)
-  lib/storage.ts   all persistence, plus upgrades for old saves
-  lib/logic.ts     streak, eggs, totals, gain stats, coach rule
-  lib/foods.ts     food database loading and search
-  lib/nutrients.ts vitamin and mineral targets, pie split
-  lib/ai.ts        talks to /api/log, cleans up its answers, shrinks photos
-  lib/diet.ts      veggie-day rules
-  lib/game.ts      XP, levels, badges
-  lib/challenges.ts, lib/prep.ts, lib/seed.ts (tips, quotes, defaults)
-  state/           store, toasts, celebrations, theme
-  pages/           Home, Meals (Recipes, Prep), Progress, Profile
-  components/      Sheet, TabBar, AddFoodSheet, WeekStrip, UI bits
-functions/api/log.ts   Cloudflare function that calls OpenAI
-scripts/           builders for the data files and icons
+  data/             generated: foods.json, recipes.json, prep.json (don't edit by hand)
+  lib/plan.ts       calories, protein and the safety rules
+  lib/nutrients.ts  vitamin targets by age and gender, what each does, where to get it
+  lib/insight.ts    what a meal does and how you'll feel
+  lib/review.ts     averages, gaps and too much of one food
+  lib/trackers.ts   the goals people can follow
+  lib/diet.ts       vegetarian and vegan days
+  lib/cloud.ts      everything that talks to Supabase
+  lib/storage.ts    the copy on the phone, and what changed since the last sync
+  state/            sign-in, store and sync, toasts, theme
+  pages/            SignIn, Onboarding, Home, Meals, Coach, Progress, Profile
+functions/api/      Cloudflare functions that call OpenAI
+server/ai.ts        shared by them: sign-in check, limits, safety rules
+supabase/migrations database tables and rules
+scripts/            builders for the data files and icons
 ```
 
 ### Changing foods and recipes
 
-- **Recipes and prep menus:** edit `scripts/recipe-source.mjs`, then run `npm run data`. Calories, macros and vitamins are added up from the ingredients. When you add recipes, raise `SEED` in `src/lib/storage.ts` and extend `upgradeSeeds`, so phones with an existing save get them.
+- **Recipes and prep menus:** edit `scripts/recipe-source.mjs`, then run `npm run data`. Calories, macros and vitamins are added up from the ingredients. New ones show up for everyone; people's own edits and deletions stay.
 - **Foods:** numbers come from USDA FoodData Central (FNDDS 2021-2023 and SR Legacy, public domain). Download both CSV sets, then run `node scripts/build-foods.mjs <fndds-folder> <sr-legacy-folder>`. Hand-picked staples are in `scripts/food-picks.mjs`.
-
-### Moving to Supabase later
-
-Only `src/lib/storage.ts` touches storage. Write a `StorageAdapter` (`read`, `write`, `clear`) that talks to Supabase, then call `setStorageAdapter()` before the app renders.

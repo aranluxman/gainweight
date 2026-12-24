@@ -3,7 +3,7 @@ import { ArrowUp, Dumbbell, LoaderCircle, Search, TriangleAlert, X } from 'lucid
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { MEALS, mealForHour } from '../lib/seed';
-import { aiError, AiError, askAi, shrinkPhoto, type AiActivity, type AiFood } from '../lib/ai';
+import { aiError, askAi, codeOf, shrinkPhoto, type AiActivity, type AiFood } from '../lib/ai';
 import { caloriesBurned, weightSeries } from '../lib/logic';
 import { tidy } from '../lib/nutrients';
 import { formatShort } from '../lib/dates';
@@ -36,7 +36,7 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Photo or sentence in, list to check out, then one tap adds it all. */
 export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, onDone, onLogFood }: Props) {
-  const { data, addFood, addActivity } = useStore();
+  const { data, addFood, addActivity, addPhoto } = useStore();
   const toast = useToast();
   const [stage, setStage] = useState<Stage>({ at: 'working' });
   const [photo, setPhoto] = useState<string>();
@@ -75,7 +75,7 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
       setStage({ at: 'review' });
     } catch (err) {
       if (me.signal.aborted) return;
-      setStage({ at: 'error', code: err instanceof AiError ? err.code : 'ai' });
+      setStage({ at: 'error', code: codeOf(err) });
     }
   };
   useEffect(() => {
@@ -94,6 +94,7 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
   const several = new Set(foods.map((f) => f.meal).filter(Boolean)).size > 1;
 
   const add = () => {
+    const saved = image.current && foods.length ? addPhoto('meals', image.current) : undefined;
     const undos = [
       ...foods.map(({ key: _k, qty: q, meal: own, ...f }) => {
         const entry: Omit<FoodEntry, 'id'> = {
@@ -106,6 +107,7 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
           fat: r1(f.fat * q),
           micros: f.micros.map((v) => tidy(v * q)),
           eggs: f.eggs ? Math.round(f.eggs * q) || undefined : undefined,
+          ...(saved ? { photo: saved } : {}),
         };
         return addFood(date, entry);
       }),

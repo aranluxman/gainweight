@@ -2,10 +2,8 @@ import { useEffect, useState } from 'react';
 import { BellRing, Check, ChevronRight, Clock, Leaf, Play, Refrigerator, RotateCcw, Timer } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
-import { useCelebrate } from '../state/celebrate';
 import { WHATS_IN, AISLES, inFridge, menuFor, PREP_MENUS, prepSunday, sessionOf, stockFridge, type PrepMenu, type PrepStep } from '../lib/prep';
 import { formatLong, formatShort, fromKey } from '../lib/dates';
-import { XP } from '../lib/game';
 import type { DateKey, PrepState } from '../lib/types';
 import { Sheet } from '../components/Sheet';
 import { MealIcon } from '../components/FoodIcon';
@@ -76,7 +74,7 @@ export function Prep({ today }: { today: DateKey }) {
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-1.5 text-[16px] leading-snug font-semibold">{i.name}{i.for === 'veg' && <Leaf size={15} className="shrink-0 text-accent-text" aria-label="Veggie" />}</p>
               {i.what && <p className="mt-0.5 text-[14px] leading-snug">{i.what}</p>}
-              <p className="num mt-0.5 text-[14px] text-muted">{i.calories} cal · {i.protein} g protein{i.for === 'veg' ? ' · Thursday' : ''}</p>
+              <p className="num mt-0.5 text-[14px] text-muted">{i.calories} cal · {i.protein} g protein{i.for === 'veg' ? ' · Veggie' : ''}</p>
             </div>
             <span className="num text-[17px] font-bold">×{i.count}</span>
           </div>
@@ -102,7 +100,7 @@ export function Prep({ today }: { today: DateKey }) {
       </Card>
 
       <Sheet open={choosing} onClose={() => setChoosing(false)} title="Pick a menu">
-        <p className="mb-3 text-[15px] text-muted">It changes every week by itself. Every menu has a veggie box for Thursday.</p>
+        <p className="mb-3 text-[15px] text-muted">It changes every week by itself. Every menu has a veggie box too.</p>
         <div className="divide-y divide-line">
           {PREP_MENUS.map((m) => (
             <button
@@ -142,7 +140,7 @@ const left = (end: number, now: number) => {
 
 function CookSheet({ open, onClose, today, menu, session, edit }: { open: boolean; onClose: () => void; today: DateKey; menu: PrepMenu; session: PrepState; edit: (fn: (p: PrepState) => PrepState) => void }) {
   const { updatePrep } = useStore();
-  const celebrate = useCelebrate();
+  const toast = useToast();
   const [now, setNow] = useState(Date.now);
   const running = Object.values(session.timers).some((t) => t > now);
   const allDone = menu.steps.every((s) => session.steps.includes(s.id));
@@ -183,10 +181,9 @@ function CookSheet({ open, onClose, today, menu, session, edit }: { open: boolea
   };
   const clear = (id: string) => edit((p) => ({ ...p, timers: Object.fromEntries(Object.entries(p.timers).filter(([k]) => k !== id)) }));
   const finish = () => {
-    const first = !session.done.includes(today);
     updatePrep((p) => ({ ...stockFridge(p, menu, today), steps: [], bought: [] }));
     onClose();
-    celebrate({ title: 'Fridge is stocked', sub: `${menu.items.reduce((n, i) => n + i.count, 0)} portions ready. Lunches are done until Thursday.`, icon: 'chef', extras: first ? [{ icon: 'bolt', label: `+${XP.prep} XP` }] : undefined });
+    toast({ message: `Fridge is stocked: ${menu.items.reduce((n, i) => n + i.count, 0)} portions ready` });
   };
 
   return (

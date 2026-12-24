@@ -1,103 +1,97 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { Beef, CalendarDays, Download, Egg, Flame, Leaf, Lightbulb, ListChecks, Moon, Pencil, Pill, Plus, RotateCcw, Scale, Smartphone, Sun, Target, Trash2, Truck, Upload, UserRound } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Beef, Camera, CloudCheck, CloudUpload, Download, Flame, Leaf, Lightbulb, ListChecks, LoaderCircle, LogOut, Moon, Pencil, Pill, Plus, Ruler, Scale, SlidersHorizontal, Smartphone, Sun, Target, Trash2, UserRound } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
-import { CHECKLIST, FOOD_TIPS, SUPPLEMENT_TIPS, WHY_THIS_WORKS, type Tip } from '../lib/seed';
-import { badges, levelFor, totalXp, type Badge } from '../lib/game';
-import { macroGoals } from '../lib/logic';
-import { exportJSON, importJSON } from '../lib/storage';
-import { formatShort, todayKey } from '../lib/dates';
+import { CHECKLIST, FOOD_TIPS, SUPPLEMENT_TIPS, type Tip } from '../lib/seed';
+import { gainStats, macroGoals } from '../lib/logic';
+import { ageNow, calorieFloor, feetInches, GOAL_LABEL, goalProblem, planFor, safeGoal, toCm } from '../lib/plan';
+import { shrinkPhoto, aiError } from '../lib/ai';
+import { deletePhotos } from '../lib/cloud';
+import { exportJSON } from '../lib/storage';
+import { todayKey } from '../lib/dates';
 import { uid } from '../lib/id';
-import type { DateKey, Food, Settings, ThemeMode } from '../lib/types';
-import { BadgeGlyph } from '../components/BadgeGlyph';
+import type { DateKey, DietKind, Food, Goal, Settings, ThemeMode } from '../lib/types';
+import { CustomizeGoals } from '../components/Goals';
+import { Avatar, usePicker } from '../components/Photo';
 import { Sheet } from '../components/Sheet';
-import { Bar, Card, Field, GroupLabel, PageHeader, PrimaryButton, Ring, Row, SecondaryButton, Segmented, Toggle, inputClass } from '../components/ui';
+import { Card, Field, GroupLabel, PageHeader, PrimaryButton, Row, SecondaryButton, Segmented, Toggle, inputClass } from '../components/ui';
+import { DayPicker, HeightText, Option, Options, TeenNote, WEEK } from './Onboarding';
 
-type Editable = 'calorieGoal' | 'proteinGoal' | 'eggGoalWeek' | 'eggGoalDay' | 'startWeight' | 'weeklyGainGoal';
-const GOALS: Record<Editable, { label: string; unit: string; min: number; max: number; step: number; hint: string }> = {
-  calorieGoal: { label: 'Calories a day', unit: 'cal', min: 1800, max: 5000, step: 50, hint: 'Aim for 300 to 500 above what keeps your weight the same.' },
-  proteinGoal: { label: 'Protein a day', unit: 'g', min: 100, max: 120, step: 5, hint: 'Your range is 100 to 120 g. More doesn’t build more.' },
-  eggGoalWeek: { label: 'Eggs a week', unit: 'eggs', min: 1, max: 28, step: 1, hint: '3 a day, with one day of 2, is 20.' },
-  eggGoalDay: { label: 'Eggs a day', unit: 'eggs', min: 1, max: 4, step: 1, hint: 'Shown on the Home egg counter.' },
-  startWeight: { label: 'Start weight', unit: 'lb', min: 50, max: 400, step: 0.1, hint: 'Where the goal line on your chart begins.' },
-  weeklyGainGoal: { label: 'Gain per week', unit: 'lb', min: 0.25, max: 1, step: 0.05, hint: '0.5 lb a week is the healthy speed.' },
-};
-const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+type SheetId = 'about' | 'goal' | 'calories' | 'protein' | 'trackers' | 'diet' | 'checklist' | 'foods' | 'tips' | 'supplements' | 'signout' | 'delete';
 
 export function Profile({ today }: { today: DateKey }) {
-  const { data, updateSettings, replaceAll, reset } = useStore();
+  const { data, user, sync, updateSettings, addPhoto, signOut } = useStore();
   const toast = useToast();
   const s = data.settings;
-  const file = useRef<HTMLInputElement>(null);
-  const [goal, setGoal] = useState<Editable | null>(null);
-  const [sheet, setSheet] = useState<'name' | 'date' | 'checklist' | 'veg' | 'foods' | 'tips' | 'supplements' | 'badges' | 'reset' | null>(null);
-  const level = levelFor(totalXp(data));
-  const all = badges(data);
-  const earned = all.filter((b) => b.earned);
-  // Earned ones first, then whatever you're closest to.
-  const shelf = [...earned.reverse(), ...all.filter((b) => !b.earned).sort((a, b) => b.value / b.target - a.value / a.target)].slice(0, 6);
-  const macros = macroGoals(s);
+  const [sheet, setSheet] = useState<SheetId | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const close = () => setSheet(null);
+  const age = ageNow(s, today);
+  const goal = safeGoal(s.goal, age);
+  const macros = macroGoals(s);
+
+  const picker = usePicker(async (file) => {
+    try {
+      const old = s.avatar;
+      updateSettings({ avatar: addPhoto('avatar', await shrinkPhoto(file, 512, true)) });
+      toast({ message: 'Looking good' });
+      if (old) deletePhotos([old]).catch(() => {});
+    } catch {
+      toast({ message: aiError('photo')[0] });
+    }
+  });
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([exportJSON(data)], { type: 'application/json' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `gaintrack-backup-${todayKey()}.json`;
+    a.download = `gaintrack-${todayKey()}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast({ message: 'Backup downloaded' });
+    toast({ message: 'Your data is downloaded' });
   };
-  const restore = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    e.target.value = '';
-    if (!f) return;
-    const before = data;
-    try {
-      replaceAll(importJSON(await f.text()));
-      toast({ message: 'Backup restored', action: { label: 'Undo', onClick: () => replaceAll(before) } });
-    } catch (err) {
-      toast({ message: err instanceof Error ? err.message : 'That file didn’t work' });
-    }
+
+  const leave = async () => {
+    setLeaving(true);
+    // Only stops to ask if something hasn't reached the account yet.
+    if (!(await signOut())) setSheet('signout');
+    setLeaving(false);
   };
 
   return (
     <div>
-      <PageHeader title="Profile" />
+      {picker.field}
+      <PageHeader title="Profile" right={<a href="#home" className="press flex h-11 items-center rounded-full bg-card px-5 text-[16px] font-semibold shadow-[0_1px_4px_rgb(0_0_0/0.06)]">Done</a>} />
       <Card className="flex items-center gap-4 p-4">
-        <Ring value={level.pct} size={72} stroke={5} color="var(--color-orange)">
-          <span className="grid size-[54px] place-items-center rounded-full bg-solid text-[20px] font-bold text-on-solid">{s.name.slice(0, 1).toUpperCase()}</span>
-        </Ring>
+        <button onClick={picker.open} aria-label="Change your photo" className="press relative shrink-0 rounded-full">
+          <Avatar path={s.avatar} name={s.name} size={76} />
+          <span aria-hidden className="absolute -right-1 -bottom-1 grid size-8 place-items-center rounded-full border-2 border-card bg-solid text-on-solid"><Camera size={15} /></span>
+        </button>
         <div className="min-w-0 flex-1">
           <p className="truncate text-[21px] font-bold tracking-[-0.02em]">{s.name}</p>
-          <p className="num text-[15px] text-muted">Level {level.level} · {level.title}</p>
-          <p className="num text-[14px] text-muted">{level.into} of {level.need} XP</p>
+          <p className="truncate text-[15px] text-muted">{user.email}</p>
+          <p className="mt-1 flex items-center gap-1.5 text-[14px] text-muted" role="status">
+            {sync === 'saved' ? <><CloudCheck size={16} className="text-accent-text" /> Saved to your account</> : sync === 'saving' ? <><LoaderCircle size={16} className="animate-spin" /> Saving</> : <><CloudUpload size={16} className="text-orange" /> Saves when you’re online</>}
+          </p>
         </div>
       </Card>
 
-      <div className="mt-7 mb-2 flex items-center justify-between px-1">
-        <h2 className="text-[15px] font-medium text-muted">Badges</h2>
-        <button onClick={() => setSheet('badges')} className="press -my-2 h-11 text-[15px] font-medium text-muted">{earned.length} of {all.length}, see all</button>
-      </div>
-      <Card className="grid grid-cols-3 gap-y-5 px-3 py-5">
-        {shelf.map((b) => <Medal key={b.id} b={b} />)}
-      </Card>
-
-      <GroupLabel>Goals</GroupLabel>
+      <GroupLabel>Your plan</GroupLabel>
       <Group>
-        <Row icon={Target} label="Calories a day" value={s.calorieGoal.toLocaleString('en-CA')} onClick={() => setGoal('calorieGoal')} />
-        <Row icon={Beef} label="Protein a day" value={`${s.proteinGoal} g`} onClick={() => setGoal('proteinGoal')} />
-        <Row icon={Flame} label="Carbs and fat" value={`${macros.carbs} g, ${macros.fat} g`} />
-        <Row icon={Egg} label="Eggs a week" value={s.eggGoalWeek} onClick={() => setGoal('eggGoalWeek')} />
-        <Row icon={Egg} label="Eggs a day" value={s.eggGoalDay} onClick={() => setGoal('eggGoalDay')} />
-        <Row icon={Scale} label="Gain per week" value={`${s.weeklyGainGoal} lb`} onClick={() => setGoal('weeklyGainGoal')} />
+        <Row icon={Target} label="Main goal" value={goal === 'maintain' ? (s.goal === 'lose' ? 'Balanced eating' : 'Maintain') : `${goal === 'gain' ? 'Gain to' : 'Lose to'} ${s.goalWeight} lb`} onClick={() => setSheet('goal')} />
+        <Row icon={Flame} label="Calories a day" value={s.calorieGoal.toLocaleString('en-CA')} onClick={() => setSheet('calories')} />
+        <Row icon={Beef} label="Protein a day" value={`${s.proteinGoal} g`} onClick={() => setSheet('protein')} />
+        <Row icon={Scale} label="Carbs and fat" value={`${macros.carbs} g, ${macros.fat} g`} />
+        <Row icon={SlidersHorizontal} label="Goals I follow" value={s.trackers.length} onClick={() => setSheet('trackers')} />
       </Group>
 
-      <GroupLabel>My plan</GroupLabel>
+      <GroupLabel>About you</GroupLabel>
       <Group>
-        <Row icon={Leaf} label="Veggie days" value={s.vegDays.length ? s.vegDays.map((d) => WEEK[d]).join(', ') : 'None'} onClick={() => setSheet('veg')} />
+        <Row icon={UserRound} label="Name and age" value={`${s.name.length > 12 ? `${s.name.slice(0, 11)}…` : s.name}, ${age}`} onClick={() => setSheet('about')} />
+        <Row icon={Ruler} label="Height" value={<HeightText cm={s.heightCm} />} onClick={() => setSheet('about')} />
+        <Row icon={Leaf} label="How you eat" value={s.diet === 'none' ? 'Everything' : `${s.diet === 'vegan' ? 'Vegan' : 'Vegetarian'}${s.vegDays.length === 7 ? '' : `, ${s.vegDays.length > 3 ? `${s.vegDays.length} days` : s.vegDays.map((d) => WEEK[d]).join(', ')}`}`} onClick={() => setSheet('diet')} />
         <Row icon={ListChecks} label="Daily boxes" value={CHECKLIST.filter((c) => s.checklist[c.id]).length} onClick={() => setSheet('checklist')} />
         <Row icon={Pencil} label="My foods" value={data.foods.length} onClick={() => setSheet('foods')} />
       </Group>
@@ -119,99 +113,208 @@ export function Profile({ today }: { today: DateKey }) {
 
       <GroupLabel>Account</GroupLabel>
       <Group>
-        <Row icon={UserRound} label="Name" value={s.name} onClick={() => setSheet('name')} />
-        <Row icon={Scale} label="Start weight" value={`${s.startWeight} lb`} onClick={() => setGoal('startWeight')} />
-        <Row icon={CalendarDays} label="Start date" value={formatShort(s.startDate)} onClick={() => setSheet('date')} />
-        <Row icon={Download} label="Export a backup" onClick={download} />
-        <Row icon={Upload} label="Restore a backup" onClick={() => file.current?.click()} />
-        <Row icon={RotateCcw} label="Reset everything" danger onClick={() => setSheet('reset')} />
+        <Row icon={Download} label="Download my data" onClick={download} />
+        <Row icon={LogOut} label={leaving ? 'Signing out…' : 'Sign out'} onClick={leaving ? undefined : leave} />
+        <Row icon={Trash2} label="Delete my account" danger onClick={() => setSheet('delete')} />
       </Group>
-      <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={restore} />
       <p className="mt-4 px-1 text-[14px] leading-relaxed text-muted">
-        Everything is saved on this phone only, so export a backup now and then. Photos and sentences you give the AI go to OpenAI to be read, and the app doesn’t keep them. Food data: USDA FoodData Central.
+        Only you can see what you log and your photos. When you use the AI, the photo, text or food summary goes to OpenAI with your age, gender, goal and diet, never your name or email. Food data: USDA FoodData Central.
       </p>
 
-      <GoalSheet field={goal} onClose={() => setGoal(null)} />
-      <Sheet open={sheet === 'name'} onClose={close} title="Name">
-        <form onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get('name')).trim(); if (v) updateSettings({ name: v.slice(0, 30) }); close(); }} className="space-y-4">
-          <Field label="What should the app call you?"><input name="name" defaultValue={s.name} maxLength={30} required className={inputClass} /></Field>
-          <PrimaryButton type="submit">Save</PrimaryButton>
-        </form>
-      </Sheet>
-      <Sheet open={sheet === 'date'} onClose={close} title="Start date">
-        <form onSubmit={(e) => { e.preventDefault(); const v = String(new FormData(e.currentTarget).get('date')); if (v) updateSettings({ startDate: v }); close(); }} className="space-y-4">
-          <Field label="When did you start?"><input name="date" type="date" defaultValue={s.startDate} max={today} required className={inputClass} /></Field>
-          <PrimaryButton type="submit">Save</PrimaryButton>
-        </form>
+      <Sheet open={sheet === 'about'} onClose={close} title="About you"><AboutForm onDone={close} /></Sheet>
+      <Sheet open={sheet === 'goal'} onClose={close} title="Main goal"><GoalForm onDone={close} /></Sheet>
+      <Sheet open={sheet === 'calories'} onClose={close} title="Calories a day"><NumberForm field="calorieGoal" onDone={close} /></Sheet>
+      <Sheet open={sheet === 'protein'} onClose={close} title="Protein a day"><NumberForm field="proteinGoal" onDone={close} /></Sheet>
+      <CustomizeGoals open={sheet === 'trackers'} onClose={close} />
+      <Sheet open={sheet === 'diet'} onClose={close} title="How you eat">
+        <Options label="Diet">
+          {([['none', 'I eat everything'], ['vegetarian', 'Vegetarian'], ['vegan', 'Vegan']] as [DietKind, string][]).map(([id, title]) => (
+            <Option key={id} small on={s.diet === id} title={title} onPick={() => updateSettings({ diet: id, vegDays: id === 'none' ? [] : s.vegDays.length ? s.vegDays : [0, 1, 2, 3, 4, 5, 6] })} />
+          ))}
+        </Options>
+        {s.diet !== 'none' && (
+          <div className="mt-6">
+            <p className="mb-2.5 text-[16px] font-semibold">On which days?</p>
+            <DayPicker days={s.vegDays} onChange={(vegDays) => updateSettings({ vegDays })} />
+            {s.diet === 'vegetarian' && <div className="mt-3"><Switch label="I eat eggs on those days" on={s.vegEggs} set={(vegEggs) => updateSettings({ vegEggs })} /></div>}
+          </div>
+        )}
       </Sheet>
       <Sheet open={sheet === 'checklist'} onClose={close} title="Daily boxes">
-        <p className="mb-3 text-[15px] leading-relaxed text-muted">Your streak needs breakfast, snack, lunch, smoothie and dinner. The others are extra XP.</p>
+        <p className="mb-3 text-[15px] leading-relaxed text-muted">Your streak counts the main meals, snack and smoothie you switch on here. The others are just for you.</p>
         <div className="divide-y divide-line">
           {CHECKLIST.map((c) => <Switch key={c.id} label={c.label} on={s.checklist[c.id]} set={(v) => updateSettings({ checklist: { ...s.checklist, [c.id]: v } })} />)}
         </div>
       </Sheet>
-      <Sheet open={sheet === 'veg'} onClose={close} title="Veggie days">
-        <p className="mb-4 text-[15px] leading-relaxed text-muted">On these days the app hides meat and fish from foods, recipes and challenges.</p>
-        <div className="grid grid-cols-7 gap-1.5">
-          {WEEK.map((d, i) => {
-            const on = s.vegDays.includes(i);
-            return (
-              <button key={d} aria-pressed={on} onClick={() => updateSettings({ vegDays: on ? s.vegDays.filter((x) => x !== i) : [...s.vegDays, i].sort() })} className={`press h-14 rounded-[16px] text-[14px] font-semibold ${on ? 'bg-accent text-accent-ink' : 'bg-fill'}`}>{d}</button>
-            );
-          })}
-        </div>
-        <div className="mt-4"><Switch label="Eggs are okay on veggie days" on={s.vegEggs} set={(vegEggs) => updateSettings({ vegEggs })} /></div>
-      </Sheet>
       <Sheet open={sheet === 'foods'} onClose={close} title="My foods"><MyFoods /></Sheet>
-      <Sheet open={sheet === 'tips'} onClose={close} title="Food tips">
-        <div className="rounded-[24px] bg-accent-soft p-5">
-          <Truck size={26} className="text-accent-text" />
-          <p className="title mt-3 text-[24px] font-bold">No truck, no building.</p>
-          <p className="mt-2 text-[15px] leading-relaxed">{WHY_THIS_WORKS.body}</p>
-        </div>
-        <TipList tips={FOOD_TIPS} />
-      </Sheet>
+      <Sheet open={sheet === 'tips'} onClose={close} title="Food tips"><TipList tips={FOOD_TIPS.filter((t) => !t.goal || t.goal === goal)} /></Sheet>
       <Sheet open={sheet === 'supplements'} onClose={close} title="Supplements">
         <TipList tips={SUPPLEMENT_TIPS} />
-        <p className="pt-3 text-[14px] leading-relaxed text-muted">General guidance, not medical advice. Check with your parents or a doctor before big changes to how you eat.</p>
+        <p className="pt-3 text-[14px] leading-relaxed text-muted">General guidance, not medical advice. Check with a doctor, and your parents if you’re under 18, before big changes to how you eat.</p>
       </Sheet>
-      <Sheet open={sheet === 'badges'} onClose={close} title="Badges" tall>
-        <div className="grid grid-cols-3 gap-y-6 pt-2 pb-4">{all.map((b) => <Medal key={b.id} b={b} full />)}</div>
+      <Sheet open={sheet === 'signout'} onClose={close} title="Not everything is saved">
+        <p className="text-[16px] leading-relaxed text-muted">Some of what you logged hasn’t reached your account yet. Connect to the internet first, or you’ll lose it.</p>
+        <PrimaryButton className="mt-5" onClick={() => { close(); void leave(); }}>Try again</PrimaryButton>
+        <SecondaryButton danger className="mt-2.5 w-full" onClick={() => void signOut(true)}>Sign out and lose it</SecondaryButton>
       </Sheet>
-      <Sheet open={sheet === 'reset'} onClose={close} title="Delete everything?">
-        <p className="text-[16px] leading-relaxed text-muted">Your streak, food, weigh-ins, badges and own recipes will be gone for good. Export a backup first if you might want them.</p>
-        <button onClick={() => { reset(); close(); toast({ message: 'Everything reset' }); }} className="press mt-5 h-14 w-full rounded-full bg-danger-soft text-[17px] font-semibold text-danger">Delete everything</button>
-        <SecondaryButton className="mt-2.5 w-full" onClick={close}>Keep my data</SecondaryButton>
-      </Sheet>
+      <Sheet open={sheet === 'delete'} onClose={close} title="Delete your account?"><DeleteAccount onKeep={close} /></Sheet>
     </div>
   );
 }
 
 const Group = ({ children }: { children: ReactNode }) => <Card className="divide-y divide-line overflow-hidden">{children}</Card>;
 
+function DeleteAccount({ onKeep }: { onKeep: () => void }) {
+  const { deleteAccount } = useStore();
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const sure = typed.trim().toLowerCase() === 'delete';
+  const go = async () => {
+    setBusy(true);
+    setError(false);
+    try {
+      await deleteAccount();
+    } catch {
+      setError(true);
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <p className="mb-5 text-[16px] leading-relaxed text-muted">Your food log, photos, weigh-ins, recipes and chats will be gone for good. Download your data first if you might want it.</p>
+      <Field label="Type DELETE to confirm"><input value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="characters" autoCorrect="off" className={inputClass} /></Field>
+      {error && <p role="alert" className="mt-3 text-[15px] text-danger">That didn’t work. Check your internet and try again.</p>}
+      <button onClick={go} disabled={!sure || busy} className="press mt-5 h-14 w-full rounded-full bg-danger-soft text-[17px] font-semibold text-danger disabled:opacity-40">{busy ? 'Deleting…' : 'Delete everything'}</button>
+      <SecondaryButton className="mt-2.5 w-full" onClick={onKeep}>Keep my account</SecondaryButton>
+    </>
+  );
+}
+
+/** Works out new targets from what changed, keeping everything else. */
+function useReplan() {
+  const { data, updateSettings } = useStore();
+  const toast = useToast();
+  return (patch: Partial<Settings>, weight = gainStats(data.settings, data.weighIns).current) => {
+    const s = { ...data.settings, ...patch };
+    const plan = planFor({ gender: s.gender, age: ageNow(s), heightCm: s.heightCm, weight, goal: s.goal });
+    const before = data.settings;
+    updateSettings({ ...patch, ...plan });
+    toast({ message: `New plan: ${plan.calorieGoal.toLocaleString('en-CA')} calories a day`, action: { label: 'Undo', onClick: () => updateSettings(before) } });
+  };
+}
+
+function AboutForm({ onDone }: { onDone: () => void }) {
+  const { data, updateSettings } = useStore();
+  const replan = useReplan();
+  const s = data.settings;
+  const h = feetInches(s.heightCm);
+  const [error, setError] = useState('');
+  const save = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const name = String(f.get('name')).trim().slice(0, 30);
+    const age = Number(f.get('age'));
+    const feet = Number(f.get('ft'));
+    const inches = Number(f.get('in') || 0);
+    const gender = String(f.get('gender')) as Settings['gender'];
+    // Untouched feet and inches keep the exact centimetres.
+    const heightCm = feet === h.ft && inches === h.in ? s.heightCm : toCm(feet, inches);
+    if (!name) return setError('Enter a name.');
+    if (!Number.isInteger(age) || age < 13 || age > 100) return setError('Age has to be between 13 and 100.');
+    if (heightCm < 100 || heightCm > 250 || inches > 11) return setError('That height doesn’t look right.');
+    const body = { gender, heightCm, ...(age === ageNow(s) ? {} : { age, ageOn: todayKey() }) };
+    if (gender !== s.gender || heightCm !== s.heightCm || age !== ageNow(s)) replan({ name, ...body });
+    else updateSettings({ name });
+    onDone();
+  };
+  return (
+    <form onSubmit={save} noValidate className="space-y-4 pt-1">
+      <Field label="Name"><input name="name" defaultValue={s.name} maxLength={30} autoComplete="given-name" className={inputClass} /></Field>
+      <div className="grid grid-cols-3 gap-3">
+        <Field label="Age"><input name="age" type="number" inputMode="numeric" defaultValue={ageNow(s)} className={`${inputClass} num`} /></Field>
+        <Field label="Feet"><input name="ft" type="number" inputMode="numeric" defaultValue={h.ft} className={`${inputClass} num`} /></Field>
+        <Field label="Inches"><input name="in" type="number" inputMode="numeric" defaultValue={h.in} className={`${inputClass} num`} /></Field>
+      </div>
+      <Field label="Gender">
+        <select name="gender" defaultValue={s.gender} className={`${inputClass} h-[50px]`}><option value="male">Male</option><option value="female">Female</option></select>
+      </Field>
+      {error && <p role="alert" className="text-[15px] text-danger">{error}</p>}
+      <PrimaryButton type="submit">Save</PrimaryButton>
+    </form>
+  );
+}
+
+function GoalForm({ onDone }: { onDone: () => void }) {
+  const { data } = useStore();
+  const replan = useReplan();
+  const s = data.settings;
+  const age = ageNow(s);
+  const weight = gainStats(s, data.weighIns).current;
+  const [goal, setGoal] = useState<Goal>(s.goal);
+  const [target, setTarget] = useState(String(s.goalWeight));
+  const [error, setError] = useState('');
+  const steady = safeGoal(goal, age) === 'maintain';
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    const goalWeight = steady ? weight : Math.round(Number(target) * 10) / 10;
+    const problem = goalProblem({ goal, age, heightCm: s.heightCm, weight, goalWeight });
+    if (problem) return setError(problem);
+    // A new goal starts from today, so the chart and bar measure the right thing.
+    replan({ goal, goalWeight, startWeight: weight, startDate: todayKey() }, weight);
+    onDone();
+  };
+  return (
+    <form onSubmit={save} noValidate className="pt-1">
+      <Options label="Main goal">
+        {(['lose', 'gain', 'maintain'] as const).map((g) => <Option key={g} small on={goal === g} title={GOAL_LABEL[g]} onPick={() => { setGoal(g); setError(''); }} />)}
+      </Options>
+      {age < 18 && goal === 'lose' && <TeenNote />}
+      {!steady && (
+        <div className="mt-5"><Field label="Goal weight (lb)" hint={`You’re at ${weight} lb now.`}><input value={target} onChange={(e) => setTarget(e.target.value)} type="number" inputMode="decimal" step="any" className={`${inputClass} num h-16 !text-[26px] font-bold`} /></Field></div>
+      )}
+      {error && <p role="alert" className="mt-3 text-[15px] text-danger">{error}</p>}
+      <p className="mt-4 text-[14px] leading-relaxed text-muted">Saving works out new calories and protein, and starts your weight progress from today.</p>
+      <PrimaryButton type="submit" className="mt-4">Save goal</PrimaryButton>
+    </form>
+  );
+}
+
+function NumberForm({ field, onDone }: { field: 'calorieGoal' | 'proteinGoal'; onDone: () => void }) {
+  const { data, updateSettings } = useStore();
+  const s = data.settings;
+  const age = ageNow(s);
+  const weight = gainStats(s, data.weighIns).current;
+  const floor = calorieFloor({ gender: s.gender, age, heightCm: s.heightCm, weight });
+  const [min, max, unit, hint] =
+    field === 'calorieGoal'
+      ? [floor, 5000, 'cal', age < 18 ? `You’re still growing, so ${floor.toLocaleString('en-CA')} is the lowest we’ll go.` : `${floor.toLocaleString('en-CA')} is the lowest we’ll go. Eating less than that needs a doctor.`] as const
+      : [40, 200, 'g', 'About 1.2 g for every kg you weigh, or 1.6 g if you’re gaining, losing or training hard.'] as const;
+  const [value, setValue] = useState(String(s[field]));
+  const [error, setError] = useState('');
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = Math.round(Number(value));
+    if (!(v >= min && v <= max)) return setError(`Pick a number from ${min.toLocaleString('en-CA')} to ${max.toLocaleString('en-CA')}.`);
+    updateSettings({ [field]: v });
+    onDone();
+  };
+  return (
+    <form onSubmit={save} noValidate className="space-y-4">
+      <Field label={unit === 'g' ? 'Grams' : 'Calories'} hint={hint}>
+        <input value={value} onChange={(e) => setValue(e.target.value)} type="number" inputMode="numeric" className={`${inputClass} num h-[76px] text-center !text-[36px] font-bold`} />
+      </Field>
+      {error && <p role="alert" className="text-[15px] text-danger">{error}</p>}
+      <PrimaryButton type="submit">Save</PrimaryButton>
+    </form>
+  );
+}
+
 function Switch({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
   return (
     <div className="flex min-h-[56px] items-center gap-3">
       <span className="flex-1 text-[16px]">{label}</span>
       <Toggle label={label} checked={on} onChange={set} />
-    </div>
-  );
-}
-
-function Medal({ b, full }: { b: Badge; full?: boolean }) {
-  return (
-    <div className="flex flex-col items-center px-1 text-center">
-      <span className={`grid size-[60px] place-items-center rounded-full ${b.earned ? 'bg-orange-soft text-orange' : 'bg-fill text-faint'}`}><BadgeGlyph icon={b.icon} size={26} /></span>
-      <span className={`mt-2 text-[14px] leading-tight font-semibold ${b.earned ? '' : 'text-muted'}`}>{b.name}</span>
-      {full && <span className="mt-1 text-[13px] leading-snug text-muted">{b.how}</span>}
-      {b.earned ? (
-        <span className="mt-1 text-[13px] text-accent-text">Earned</span>
-      ) : (
-        <>
-          <Bar value={b.value / b.target} color="var(--color-orange)" className="mt-2 !h-1 w-12" />
-          <span className="num mt-1 text-[13px] text-muted">{b.value} of {b.target}</span>
-        </>
-      )}
     </div>
   );
 }
@@ -226,34 +329,6 @@ function TipList({ tips }: { tips: Tip[] }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-function GoalSheet({ field, onClose }: { field: Editable | null; onClose: () => void }) {
-  const { data, updateSettings } = useStore();
-  // Keep the last field while the sheet slides away.
-  const last = useRef<Editable>('calorieGoal');
-  if (field) last.current = field;
-  const key = last.current;
-  const g = GOALS[key];
-  return (
-    <Sheet open={field !== null} onClose={onClose} title={g.label}>
-      <form
-        key={key + String(field !== null)}
-        onSubmit={(e) => {
-          e.preventDefault();
-          const v = Number(new FormData(e.currentTarget).get('v'));
-          updateSettings({ [key]: Math.min(g.max, Math.max(g.min, Math.round(v * 100) / 100)) } as Partial<Settings>);
-          onClose();
-        }}
-        className="space-y-4"
-      >
-        <Field label={`${g.label} (${g.unit})`} hint={g.hint}>
-          <input name="v" type="number" inputMode="decimal" defaultValue={data.settings[key]} min={g.min} max={g.max} step={g.step < 1 ? 'any' : 1} required className={`${inputClass} num h-[76px] text-center !text-[36px] font-bold`} />
-        </Field>
-        <PrimaryButton type="submit">Save</PrimaryButton>
-      </form>
-    </Sheet>
   );
 }
 
