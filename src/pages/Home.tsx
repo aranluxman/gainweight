@@ -1,13 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Avocado, CalendarClock, Check, ChevronRight, ChefHat, CupSoda, Drumstick, Dumbbell, Egg, Flame, Minus, Moon, Plus, Quote, Salad, Shuffle, Wheat, X, Zap } from 'lucide-react';
+import { Avocado, CalendarClock, ChevronRight, ChefHat, Drumstick, Dumbbell, Flame, Moon, Plus, Quote, Salad, Wheat, X } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { CHECKLIST, MEALS, QUOTES } from '../lib/seed';
-import { bestStreak, levelFor, totalXp, XP } from '../lib/game';
-import { burned, computeStreak, dayGoal, dayTotals, daysSinceWeighIn, macroGoals, requiredItems, weeklyEggs } from '../lib/logic';
-import { daysBetween, formatLong, fromKey, weekDays, weekStart } from '../lib/dates';
-import { isVegDay, maxDiet } from '../lib/diet';
-import { challengeFor } from '../lib/challenges';
+import { burned, computeStreak, dayGoal, dayTotals, daysSinceWeighIn, macroGoals, requiredItems } from '../lib/logic';
+import { daysBetween, formatLong, fromKey } from '../lib/dates';
+import { dietWord, isVegDay, maxDiet } from '../lib/diet';
+import { microGoals } from '../lib/nutrients';
 import { inFridge } from '../lib/prep';
 import type { ChecklistId, DateKey, MealId } from '../lib/types';
 import { WeekStrip } from '../components/WeekStrip';
@@ -15,22 +14,28 @@ import { CheckRow } from '../components/CheckRow';
 import { MealIcon } from '../components/FoodIcon';
 import { SendBox } from '../components/AiSheet';
 import { NutritionCard } from '../components/NutritionCard';
-import { Bar, Card, IconTile, Num, Ring, SectionTitle, VegTag } from '../components/ui';
+import { CustomizeGoals, GoalBars } from '../components/Goals';
+import { mealPhotos, Thumb } from '../components/MealSheet';
+import { Photo } from '../components/Photo';
+import { Card, IconTile, Logo, Num, ProfileLink, Ring, SectionTitle, VegTag } from '../components/ui';
 
 interface Props {
   today: DateKey;
   date: DateKey;
   onDate: (d: DateKey) => void;
   onAdd: (meal?: MealId) => void;
+  /** Opens one meal in full. */
+  onMeal: (meal: MealId) => void;
   /** The "what did you eat or do" box. */
   typed: string;
   onTyped: (v: string) => void;
   onTell: () => void;
-  onGo: (to: 'progress' | 'prep' | 'profile') => void;
+  onGo: (to: 'progress' | 'prep') => void;
 }
 
-export function Home({ today, date, onDate, onAdd, typed, onTyped, onTell, onGo }: Props) {
-  const { data, toggleCheck, changeEggs, eatPortion } = useStore();
+export function Home({ today, date, onDate, onAdd, onMeal, typed, onTyped, onTell, onGo }: Props) {
+  const { data, toggleCheck, eatPortion } = useStore();
+  const [customize, setCustomize] = useState(false);
   const toast = useToast();
   const { settings: s, days } = data;
   const day = days[date];
@@ -40,36 +45,34 @@ export function Home({ today, date, onDate, onAdd, typed, onTyped, onTell, onGo 
   const items = CHECKLIST.filter((c) => s.checklist[c.id]);
   const done = items.filter((c) => day?.checks[c.id]).length;
   const isToday = date === today;
-  const challengeDone = !!days[today]?.challenge && days[today]!.challenge === challengeFor(today, s, days[today]).id;
   const fridge = isToday ? inFridge(data.prep, today).filter((f) => f.diet <= maxDiet(s, today)) : [];
 
   const sub = (c: (typeof CHECKLIST)[number]) => {
-    if (c.id === 'breakfast' && veg && !s.vegEggs) return 'Oats or peanut butter toast';
     const cals = day?.food.filter((f) => f.meal === c.id).reduce((n, f) => n + f.calories, 0) ?? 0;
-    return cals ? `${cals.toLocaleString('en-CA')} calories logged` : (veg && c.vegSub) || c.sub;
+    return cals ? `${cals.toLocaleString('en-CA')} calories logged` : c.sub;
   };
 
   return (
     <div>
       <header className="flex items-center justify-between pt-4 pb-4">
-        <h1 className="flex items-center gap-2 text-[26px] font-bold tracking-[-0.035em]">
-          <Logo /> GainTrack
+        <h1 className="flex items-center gap-2 text-[26px] font-bold tracking-[-0.035em] max-[359px]:text-[20px]">
+          <Logo size={32} /> GainTrack
         </h1>
+        <div className="flex items-center gap-2.5">
         <button onClick={() => onGo('progress')} aria-label={`${streak} day streak. See progress`} className="press flex h-11 items-center gap-1.5 rounded-full bg-card px-4 text-[18px] font-semibold shadow-[0_1px_4px_rgb(0_0_0/0.06)]">
           <Flame key={streak} size={21} className={`text-orange ${streak ? 'flame-burst' : 'opacity-50'}`} fill="currentColor" strokeWidth={1.5} />
           <span className="num"><Num value={streak} /></span>
         </button>
+        <ProfileLink />
+        </div>
       </header>
 
       <WeekStrip today={today} date={date} days={days} settings={s} onPick={onDate} />
       <div className="mt-5">
-        <Carousel labels={['Today’s fuel', 'Level and week']}>
-          <Fuel date={date} />
-          <LevelPage today={today} streak={streak} onOpen={() => onGo('profile')} />
-        </Carousel>
+        <Fuel date={date} />
       </div>
 
-      <form className="mt-1" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) onTell(); }}>
+      <form className="mt-3" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) onTell(); }}>
         <Card className="p-4">
           <p className="mb-2.5 px-1 text-[16px] font-semibold">What did you eat or do?</p>
           <SendBox value={typed} onChange={onTyped} label="Type what you ate or did" placeholder="3 eggs, rice, ran track" send="Log it" />
@@ -78,12 +81,15 @@ export function Home({ today, date, onDate, onAdd, typed, onTyped, onTell, onGo 
 
       <div className="mt-6"><QuoteLine today={today} /></div>
       {isToday && <Nudge today={today} onGo={onGo} />}
-      {isToday && !challengeDone && <ChallengeCard today={today} />}
+
+      <SectionTitle right={<TextLink onClick={() => setCustomize(true)}>Customize</TextLink>}>Your goals</SectionTitle>
+      <GoalBars date={date} />
+      <CustomizeGoals open={customize} onClose={() => setCustomize(false)} />
 
       <SectionTitle>{isToday ? 'Today’s nutrition' : 'Nutrition'}</SectionTitle>
-      <NutritionCard key={date} day={day} maxDiet={maxDiet(s, date)} />
+      <NutritionCard key={date} day={day} maxDiet={maxDiet(s, date)} goals={microGoals(s)} />
 
-      <SectionTitle right={veg ? <VegTag label={`Veggie ${fromKey(date).toLocaleDateString('en-CA', { weekday: 'long' })}`} /> : <span className="num text-[15px] text-muted">{done} of {items.length}</span>}>
+      <SectionTitle right={veg ? <VegTag label={`${dietWord(s)} ${fromKey(date).toLocaleDateString('en-CA', { weekday: 'long' })}`} /> : <span className="num text-[15px] text-muted">{done} of {items.length}</span>}>
         {isToday ? 'Today’s boxes' : formatLong(date)}
       </SectionTitle>
       <Card className="divide-y divide-line overflow-hidden">
@@ -93,23 +99,11 @@ export function Home({ today, date, onDate, onAdd, typed, onTyped, onTell, onGo 
             icon={<ItemIcon id={c.id} />}
             label={c.label}
             sub={sub(c)}
-            star={c.id === 'smoothie'}
             checked={!!day?.checks[c.id]}
-            xp={c.id === 'smoothie' ? XP.smoothie : c.id === 'workout' || c.id === 'sleep' ? XP.workout : XP.meal}
+            onOpen={c.id === 'workout' || c.id === 'sleep' ? undefined : () => onMeal(c.id as MealId)}
             onToggle={() => toggleCheck(date, c.id)}
           />
         ))}
-      </Card>
-
-      <Card className="mt-3 flex items-center gap-3.5 p-4">
-        <IconTile color="#e2a93b" size={44}><Egg size={21} /></IconTile>
-        <div className="min-w-0 flex-1">
-          <p className="num text-[16px] font-semibold">{day?.eggs ?? 0} of {s.eggGoalDay} eggs</p>
-          <p className="num mt-0.5 mb-2 text-[14px] text-muted">This week {weeklyEggs(days, date)} of {s.eggGoalWeek}</p>
-          <Bar value={weeklyEggs(days, date) / s.eggGoalWeek} color="#e2a93b" />
-        </div>
-        <button onClick={() => changeEggs(date, -1)} disabled={!day?.eggs} aria-label="Remove an egg" className="press grid size-12 place-items-center rounded-full bg-fill disabled:opacity-35"><Minus size={20} strokeWidth={2.4} /></button>
-        <button onClick={() => changeEggs(date, 1)} aria-label="Add an egg" className="press grid size-12 place-items-center rounded-full bg-solid text-on-solid"><Plus size={20} strokeWidth={2.4} /></button>
       </Card>
 
       {fridge.length > 0 && (
@@ -136,20 +130,9 @@ export function Home({ today, date, onDate, onAdd, typed, onTyped, onTell, onGo 
         </>
       )}
 
-      <Eaten date={date} isToday={isToday} onAdd={onAdd} />
+      <Eaten date={date} isToday={isToday} onAdd={onAdd} onMeal={onMeal} />
       <Training date={date} />
-      {isToday && challengeDone && <ChallengeDone today={today} />}
     </div>
-  );
-}
-
-function Logo() {
-  return (
-    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden>
-      <rect width="32" height="32" rx="9" fill="var(--color-solid)" />
-      <path d="M7.5 22.5l6-6 4 3.2 7-8.2" fill="none" stroke="var(--color-accent)" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M19.6 10.8h5.2V16" fill="none" stroke="var(--color-accent)" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
   );
 }
 
@@ -165,31 +148,6 @@ function ItemIcon({ id }: { id: ChecklistId }) {
   if (id === 'workout') return <IconTile color="#3f9d6b" size={44}><Dumbbell size={21} /></IconTile>;
   if (id === 'sleep') return <IconTile color="#5b6fc4" size={44}><Moon size={21} /></IconTile>;
   return <MealIcon meal={id} />;
-}
-
-function Carousel({ children, labels }: { children: ReactNode[]; labels: string[] }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState(0);
-  return (
-    <>
-      <div
-        ref={box}
-        onScroll={(e) => setPage(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
-        className="no-scrollbar relative -mx-5 flex snap-x snap-mandatory overflow-x-auto"
-      >
-        {children.map((c, i) => (
-          <div key={i} className="w-full shrink-0 snap-center px-5" aria-hidden={page !== i} inert={page !== i}>{c}</div>
-        ))}
-      </div>
-      <div className="mt-1 flex justify-center">
-        {children.map((_, i) => (
-          <button key={i} aria-label={labels[i]} aria-current={page === i} onClick={() => box.current?.scrollTo({ left: i * box.current.clientWidth, behavior: 'smooth' })} className="grid h-11 w-8 place-items-center">
-            <span className={`size-2 rounded-full ${page === i ? 'bg-solid' : 'border border-faint'}`} />
-          </button>
-        ))}
-      </div>
-    </>
-  );
 }
 
 function Fuel({ date }: { date: DateKey }) {
@@ -208,9 +166,9 @@ function Fuel({ date }: { date: DateKey }) {
   const flip = () => setShowEaten((v) => !v);
   return (
     <button onClick={flip} aria-label={`${Math.round(t.calories)} of ${goal} calories eaten. Tap to switch between left and eaten`} className="block w-full text-left">
-      <Card className="flex items-center justify-between p-6 pr-5">
+      <Card className="flex items-center justify-between p-6 pr-5 max-[359px]:p-4">
         <div>
-          <p className="num title text-[52px] font-bold"><Num value={showEaten ? t.calories : Math.max(0, goal - t.calories)} /></p>
+          <p className="num title text-[52px] font-bold max-[359px]:text-[42px]"><Num value={showEaten ? t.calories : Math.max(0, goal - t.calories)} /></p>
           <p className="mt-1.5 text-[16px] text-muted">
             {hit && !showEaten ? <b className="font-semibold text-accent-text">Goal hit. Nice work.</b> : <>Calories <b className="font-semibold text-ink">{showEaten ? 'eaten' : 'left'}</b></>}
           </p>
@@ -228,44 +186,6 @@ function Fuel({ date }: { date: DateKey }) {
             <div className="mt-3.5 grid place-items-center">
               <Ring value={v / max} size={68} stroke={6.5} color={color}><Icon size={21} style={{ color }} /></Ring>
             </div>
-          </Card>
-        ))}
-      </div>
-    </button>
-  );
-}
-
-function LevelPage({ today, streak, onOpen }: { today: DateKey; streak: number; onOpen: () => void }) {
-  const { data } = useStore();
-  const { settings: s, days } = data;
-  const l = levelFor(totalXp(data));
-  const week = weekDays(weekStart(today));
-  const smoothies = week.filter((k) => days[k]?.checks.smoothie).length;
-  const eggs = weeklyEggs(days, today);
-  const best = Math.max(streak, bestStreak(days, s));
-  const cells: [string, string, number, string, typeof Egg, number][] = [
-    ['Eggs', 'this week', eggs / s.eggGoalWeek, '#e2a93b', Egg, eggs],
-    ['Smoothies', 'this week', smoothies / 7, 'var(--color-orange)', CupSoda, smoothies],
-    ['Best streak', 'in days', best ? streak / best : 0, 'var(--color-protein)', Flame, best],
-  ];
-  return (
-    <button onClick={onOpen} className="block w-full text-left">
-      <Card className="flex items-center justify-between p-6 pr-5">
-        <div>
-          <p className="title num text-[52px] font-bold">{l.level}</p>
-          <p className="mt-1.5 text-[16px] text-muted">Level · <b className="font-semibold text-ink">{l.title}</b></p>
-          <p className="num mt-0.5 text-[14px] text-muted">{l.need - l.into} XP to level {l.level + 1}</p>
-        </div>
-        <Ring value={l.pct} size={116} stroke={10} color="var(--color-orange)">
-          <span className="grid size-14 place-items-center rounded-[20px] bg-soft"><Zap size={23} fill="currentColor" className="text-orange" /></span>
-        </Ring>
-      </Card>
-      <div className="mt-3 grid grid-cols-3 gap-3">
-        {cells.map(([name, unit, pct, color, Icon, v]) => (
-          <Card key={name} className="p-3.5 pb-4">
-            <p className="num text-[22px] font-bold">{v}</p>
-            <p className="text-[14px] leading-[1.35] text-muted"><b className="block font-semibold whitespace-nowrap text-ink">{name}</b>{unit}</p>
-            <div className="mt-3.5 grid place-items-center"><Ring value={pct} size={68} stroke={6.5} color={color}><Icon size={21} style={{ color }} /></Ring></div>
           </Card>
         ))}
       </div>
@@ -297,7 +217,7 @@ function Nudge({ today, onGo }: { today: DateKey; onGo: Props['onGo'] }) {
   if (!weigh && !prep) return null;
   const [Icon, title, sub, to] = weigh
     ? ([CalendarClock, 'Time to weigh in', 'Morning, before eating. Takes 20 seconds.', 'progress'] as const)
-    : ([ChefHat, 'It’s prep day', 'One hour now, lunches done until Thursday.', 'prep'] as const);
+    : ([ChefHat, 'It’s prep day', 'About an hour now, and lunches are done for days.', 'prep'] as const);
   return (
     <button onClick={() => onGo(to)} className="card press mt-6 flex w-full items-center gap-3.5 p-4 text-left">
       <IconTile color="#6593dd" size={44}><Icon size={21} /></IconTile>
@@ -307,47 +227,6 @@ function Nudge({ today, onGo }: { today: DateKey; onGo: Props['onGo'] }) {
       </span>
       <ChevronRight size={18} className="text-faint" />
     </button>
-  );
-}
-
-function ChallengeCard({ today }: { today: DateKey }) {
-  const { data, setChallenge, swapChallenge } = useStore();
-  const toast = useToast();
-  const c = challengeFor(today, data.settings, data.days[today]);
-  const finish = () => {
-    setChallenge(today, c.id);
-    toast({ message: 'Challenge done', action: { label: 'Undo', onClick: () => setChallenge(today, undefined) } });
-  };
-  return (
-    <Card className="mt-6 p-5">
-      <div className="flex items-center justify-between">
-        <p className="flex items-center gap-1.5 text-[14px] font-medium text-muted"><Zap size={16} fill="currentColor" className="text-orange" /> Daily challenge</p>
-        <button onClick={() => swapChallenge(today)} aria-label="Swap for another challenge" className="press -my-3 -mr-2 grid size-11 place-items-center rounded-full text-muted"><Shuffle size={18} /></button>
-      </div>
-      <div key={c.id} className="fade-up">
-        <p className="mt-2 text-[20px] leading-tight font-bold tracking-[-0.02em] text-balance">{c.title}</p>
-        <p className="mt-1.5 text-[15px] leading-snug text-muted">{c.why}</p>
-      </div>
-      <button onClick={finish} className="press mt-4 flex h-12 w-full items-center justify-center rounded-full bg-fill text-[16px] font-semibold active:bg-fill-2">
-        Done it (+{XP.challenge} XP)
-      </button>
-    </Card>
-  );
-}
-
-/** Finished: out of the way, at the bottom of the page. */
-function ChallengeDone({ today }: { today: DateKey }) {
-  const { data, setChallenge } = useStore();
-  const c = challengeFor(today, data.settings, data.days[today]);
-  return (
-    <Card className="mt-6 flex items-center gap-3.5 py-3 pr-2 pl-4">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-accent-soft text-accent-text"><Check size={18} strokeWidth={3} /></span>
-      <div className="min-w-0 flex-1">
-        <p className="text-[14px] text-muted">Challenge done</p>
-        <p className="text-[15px] leading-snug font-semibold">{c.title}</p>
-      </div>
-      <button onClick={() => setChallenge(today, undefined)} className="press h-11 shrink-0 px-3 text-[15px] font-medium text-muted">Undo</button>
-    </Card>
   );
 }
 
@@ -383,15 +262,15 @@ function Training({ date }: { date: DateKey }) {
   );
 }
 
-function Eaten({ date, isToday, onAdd }: { date: DateKey; isToday: boolean; onAdd: Props['onAdd'] }) {
-  const { data, removeFood } = useStore();
-  const toast = useToast();
-  const food = data.days[date]?.food ?? [];
-  const meals = MEALS.filter((m) => food.some((f) => f.meal === m.id));
+function Eaten({ date, isToday, onAdd, onMeal }: { date: DateKey; isToday: boolean; onAdd: Props['onAdd']; onMeal: Props['onMeal'] }) {
+  const { data } = useStore();
+  const day = data.days[date];
+  const food = day?.food ?? [];
+  const meals = MEALS.filter((m) => food.some((f) => f.meal === m.id) || day?.photos?.[m.id]?.length);
   return (
     <>
       <SectionTitle right={food.length > 0 && <TextLink onClick={() => onAdd()}>Add</TextLink>}>{isToday ? 'Eaten today' : 'Eaten'}</SectionTitle>
-      {!food.length && (
+      {!meals.length && (
         <button onClick={() => onAdd()} className="press block w-full rounded-[26px] border border-line bg-soft px-6 pt-8 pb-7">
           <span aria-hidden className="relative mx-auto block h-[74px] w-[220px]">
             <span className="absolute inset-x-6 bottom-[-12px] h-10 rounded-[18px] border border-line bg-card" />
@@ -407,32 +286,34 @@ function Eaten({ date, isToday, onAdd }: { date: DateKey; isToday: boolean; onAd
       <div className="space-y-3">
         {meals.map((m) => {
           const list = food.filter((f) => f.meal === m.id);
+          const extra = mealPhotos(day, m.id).filter((p) => !list.some((f) => f.photo === p));
           return (
             <Card key={m.id} className="overflow-hidden">
-              <div className="flex items-center gap-3 py-2 pr-2 pl-4">
-                <h3 className="flex-1 text-[16px] font-semibold">{m.label}</h3>
-                <span className="num text-[15px] text-muted">{list.reduce((n, f) => n + f.calories, 0).toLocaleString('en-CA')} cal</span>
-                <button onClick={() => onAdd(m.id)} aria-label={`Add to ${m.label}`} className="press grid size-11 place-items-center rounded-full"><Plus size={20} /></button>
+              <div className="flex items-center">
+                <button onClick={() => onMeal(m.id)} className="flex min-h-14 min-w-0 flex-1 items-center gap-1 pl-4 text-left active:bg-fill">
+                  <h3 className="text-[17px] font-semibold">{m.label}</h3>
+                  <ChevronRight size={17} className="text-faint" />
+                  <span className="num ml-auto text-[15px] text-muted">{list.reduce((n, f) => n + f.calories, 0).toLocaleString('en-CA')} cal</span>
+                </button>
+                <button onClick={() => onAdd(m.id)} aria-label={`Add to ${m.label}`} className="press mx-1 grid size-12 shrink-0 place-items-center rounded-full"><Plus size={20} /></button>
               </div>
-              <ul className="divide-y divide-line border-t border-line">
+              <button onClick={() => onMeal(m.id)} aria-label={`See ${m.label} in detail`} className="block w-full divide-y divide-line border-t border-line text-left active:bg-fill">
                 {list.map((f) => (
-                  <li key={f.id} className="flex min-h-[60px] items-center gap-2 py-2 pr-2 pl-4">
+                  <span key={f.id} className="flex min-h-[68px] items-center gap-3.5 px-4 py-2.5">
+                    <Thumb f={f} />
                     <span className="min-w-0 flex-1">
-                      <span className="block text-[15px] leading-snug font-medium">{f.name}</span>
+                      <span className="block text-[16px] leading-snug font-medium">{f.name}</span>
                       <span className="num block text-[14px] text-muted">{Math.round(f.protein)} g protein{f.portion ? ` · ${f.portion}` : ''}</span>
                     </span>
                     <span className="num text-[16px] font-semibold">{f.calories}</span>
-                    <button
-                      onClick={() => {
-                        const undo = removeFood(date, f.id);
-                        toast({ message: `${f.name} removed`, action: { label: 'Undo', onClick: undo } });
-                      }}
-                      aria-label={`Remove ${f.name}`}
-                      className="press grid size-11 place-items-center rounded-full text-faint"
-                    ><X size={17} /></button>
-                  </li>
+                  </span>
                 ))}
-              </ul>
+                {extra.length > 0 && (
+                  <span className="flex gap-2 px-4 py-3">
+                    {extra.slice(0, 4).map((p) => <span key={p} className="block size-16 overflow-hidden rounded-[16px]"><Photo path={p} alt="" className="size-full" /></span>)}
+                  </span>
+                )}
+              </button>
             </Card>
           );
         })}

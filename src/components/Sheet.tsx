@@ -44,13 +44,19 @@ export function Sheet({ open, onClose, title, children, footer, tall }: Props) {
     const me = {};
     stack.push(me);
     document.body.style.overflow = 'hidden';
+    const root = document.getElementById('root');
+    const back = document.activeElement as HTMLElement | null;
+    // Keyboard and screen reader stay in the sheet, not on the page behind it.
+    if (root) root.inert = true;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && stack.at(-1) === me && close.current();
     window.addEventListener('keydown', onKey);
-    const back = document.activeElement as HTMLElement | null;
     if (!panel.current?.contains(back)) panel.current?.focus({ preventScroll: true });
     return () => {
       stack.splice(stack.indexOf(me), 1);
-      if (!stack.length) document.body.style.overflow = '';
+      if (!stack.length) {
+        document.body.style.overflow = '';
+        if (root) root.inert = false;
+      }
       window.removeEventListener('keydown', onKey);
       back?.focus?.({ preventScroll: true });
     };

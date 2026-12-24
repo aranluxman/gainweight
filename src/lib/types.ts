@@ -3,8 +3,11 @@ export type ChecklistId = MealId | 'workout' | 'sleep';
 export type RecipeCategory = 'breakfast' | 'lunch' | 'dinner' | 'snacks' | 'smoothies';
 export type ThemeMode = 'auto' | 'light' | 'dark';
 
-/** 0 = vegetarian, 1 = contains egg, 2 = contains meat or fish */
-export type Diet = 0 | 1 | 2;
+/** -1 = vegan, 0 = vegetarian, 1 = contains egg, 2 = contains meat or fish */
+export type Diet = -1 | 0 | 1 | 2;
+export type DietKind = 'none' | 'vegetarian' | 'vegan';
+export type Gender = 'male' | 'female';
+export type Goal = 'lose' | 'gain' | 'maintain';
 
 /** YYYY-MM-DD in local time */
 export type DateKey = string;
@@ -25,8 +28,10 @@ export interface FoodEntry extends Nutrition {
   name: string;
   /** e.g. "2 × 1 cup" */
   portion?: string;
-  /** Eggs in it, already added to that day's egg counter. */
+  /** Eggs in it, for people who track eggs. */
   eggs?: number;
+  /** Where its photo lives in storage. Foods from one photo share it. */
+  photo?: string;
 }
 
 /** Training that burned extra calories, so that day's goal goes up. */
@@ -39,13 +44,10 @@ export interface Activity {
 
 export interface DayLog {
   checks: Partial<Record<ChecklistId, boolean>>;
-  eggs: number;
   food: FoodEntry[];
   activities?: Activity[];
-  /** Id of the daily challenge finished that day. */
-  challenge?: string;
-  /** How many times today's challenge was swapped. */
-  swaps?: number;
+  /** Extra photos added to a meal by hand. */
+  photos?: Partial<Record<MealId, string[]>>;
 }
 
 /** A food you saved yourself. */
@@ -67,6 +69,9 @@ export interface Recipe extends Nutrition {
   diet?: Diet;
   tags?: string[];
   eggs?: number;
+  photo?: string;
+  /** YouTube video id */
+  video?: string;
 }
 
 export interface WeighIn {
@@ -77,21 +82,33 @@ export interface WeighIn {
 
 export interface Settings {
   name: string;
+  gender: Gender;
+  /** Age on the day in `ageOn`. Use ageNow() to get today's. */
+  age: number;
+  ageOn: DateKey;
+  heightCm: number;
   startWeight: number;
+  goalWeight: number;
   startDate: DateKey;
+  goal: Goal;
+  diet: DietKind;
+  /** Days the diet applies to, 0 = Sunday .. 6 = Saturday */
+  vegDays: number[];
+  /** Are eggs fine on vegetarian days? */
+  vegEggs: boolean;
+  heardFrom: string;
+  /** Profile photo, in storage */
+  avatar?: string;
   calorieGoal: number;
   proteinGoal: number;
-  eggGoalWeek: number;
-  eggGoalDay: number;
-  weeklyGainGoal: number;
+  /** Pounds a week, negative when losing */
+  weeklyGoal: number;
   checklist: Record<ChecklistId, boolean>;
   theme: ThemeMode;
-  /** Meat-free days, 0 = Sunday .. 6 = Saturday */
-  vegDays: number[];
-  /** Are eggs fine on meat-free days? */
-  vegEggs: boolean;
   /** Names of foods from the list that sit on top of Log food. */
   starred: string[];
+  /** Goals shown on Home and Progress, in order. */
+  trackers: string[];
 }
 
 /** A prepped portion waiting in the fridge. */
@@ -103,7 +120,6 @@ export interface FridgeItem extends Nutrition {
   left: number;
   made: DateKey;
   useBy: DateKey;
-  /** Eggs per portion, so logging it also moves the egg counter. */
   eggs?: number;
 }
 
@@ -122,17 +138,10 @@ export interface PrepState {
 }
 
 export interface AppData {
-  version: 1;
-  /** Which built-in recipes/foods have been merged in. */
-  seed: number;
   settings: Settings;
   days: Record<DateKey, DayLog>;
   foods: Food[];
   recipes: Recipe[];
   weighIns: WeighIn[];
   prep: PrepState;
-  /** Badges already celebrated. */
-  badges: string[];
-  /** Vitamins were filled in on food logged before the app tracked them. */
-  microsFilled?: boolean;
 }

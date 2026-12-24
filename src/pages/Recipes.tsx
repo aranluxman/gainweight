@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Clock, Leaf, Lightbulb, Pencil, Plus, Shuffle, Trash2, Zap } from 'lucide-react';
+import { Clock, Leaf, Lightbulb, Pencil, Play, Plus, Shuffle, Trash2, Zap } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { CATEGORIES, MEALS, categoriesForHour, mealForCategory } from '../lib/seed';
-import { dietOf, maxDiet } from '../lib/diet';
+import { dietOf, dietWord, maxDiet } from '../lib/diet';
 import type { DateKey, Recipe, RecipeCategory } from '../lib/types';
 import { Sheet } from '../components/Sheet';
 import { RecipeForm } from '../components/RecipeForm';
+import { Photo } from '../components/Photo';
 import { RecipeTile } from '../components/FoodIcon';
 import { Macros } from '../components/AddFoodSheet';
 import { Card, Chip, PrimaryButton, SecondaryButton, VegTag } from '../components/ui';
@@ -15,7 +16,7 @@ type Filter = 'quick' | 'no-cook' | 'pantry' | 'veg';
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'quick', label: 'Under 10 min' },
   { id: 'no-cook', label: 'No cooking' },
-  { id: 'pantry', label: 'From the basement' },
+  { id: 'pantry', label: 'From the pantry' },
   { id: 'veg', label: 'Veggie' },
 ];
 
@@ -37,7 +38,7 @@ export function Recipes({ today }: { today: DateKey }) {
       data.recipes.filter((r) => {
         if (r.category !== cat || dietOf(r) > max) return false;
         if (filter === 'quick') return r.prepMinutes < 10;
-        if (filter === 'veg') return dietOf(r) === 0;
+        if (filter === 'veg') return dietOf(r) <= 0;
         return !filter || !!r.tags?.includes(filter);
       }),
     [data.recipes, cat, filter, max],
@@ -99,7 +100,7 @@ export function Recipes({ today }: { today: DateKey }) {
       {dayMax < 2 && hidden > 0 && (
         <div className="mt-2 flex items-center gap-3 rounded-[20px] bg-accent-soft px-4 py-2">
           <Leaf size={18} className="shrink-0 text-accent-text" />
-          <p className="flex-1 text-[14px]"><b className="font-semibold">Veggie day.</b> {showAll ? 'Showing everything.' : `${hidden} recipe${hidden === 1 ? '' : 's'} hidden.`}</p>
+          <p className="flex-1 text-[14px]"><b className="font-semibold">{dietWord(data.settings)} day.</b> {showAll ? 'Showing everything.' : `${hidden} recipe${hidden === 1 ? '' : 's'} hidden.`}</p>
           <button onClick={() => setShowAll(!showAll)} className="press h-11 px-1 text-[14px] font-semibold text-accent-text">{showAll ? 'Hide them' : 'Show all'}</button>
         </div>
       )}
@@ -108,12 +109,12 @@ export function Recipes({ today }: { today: DateKey }) {
         {list.map((r) => (
           <div key={r.id} className="flex items-center gap-2 pr-3">
             <button onClick={() => { setHungry(false); setOpenId(r.id); }} className="flex min-h-[88px] min-w-0 flex-1 items-center gap-3.5 py-3 pl-4 text-left active:bg-fill">
-              <RecipeTile category={r.category} color={r.color} />
+              {r.photo || r.video ? <Cover r={r} /> : <RecipeTile category={r.category} color={r.color} />}
               <span className="min-w-0">
                 <span className="block text-[16px] leading-snug font-semibold">{r.name}</span>
                 <span className="num mt-1 block text-[14px] text-muted">{r.calories} cal · {r.protein} g protein</span>
                 <span className="mt-0.5 flex items-center gap-1 text-[14px] text-faint">
-                  <Clock size={13} /> {r.prepMinutes} min{dietOf(r) === 0 && <Leaf size={13} className="ml-1.5 text-accent-text" aria-label="Veggie" />}
+                  <Clock size={13} /> {r.prepMinutes} min{dietOf(r) <= 0 && <Leaf size={13} className="ml-1.5 text-accent-text" aria-label="Veggie" />}
                 </span>
               </span>
             </button>
@@ -125,7 +126,7 @@ export function Recipes({ today }: { today: DateKey }) {
         {!list.length && <p className="px-6 py-10 text-center text-[15px] text-muted">Nothing matches that. Try another filter, or add your own below.</p>}
       </Card>
       <SecondaryButton className="mt-3 w-full" onClick={() => setEditing('new')}>
-        <Plus size={18} /> Add my own recipe
+        <Plus size={18} /> Add a recipe, photo or video
       </SecondaryButton>
 
       <Sheet open={open !== null} onClose={closeDetail} title={hungry ? 'Eat this' : 'Recipe'}>
@@ -137,10 +138,21 @@ export function Recipes({ today }: { today: DateKey }) {
                 <h3 className="title text-[24px] leading-tight font-bold">{open.name}</h3>
                 <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-muted">
                   <span className="flex items-center gap-1"><Clock size={14} /> {open.prepMinutes} min</span>
-                  {dietOf(open) === 0 && <VegTag />}
+                  {dietOf(open) <= 0 && <VegTag label={dietOf(open) < 0 ? 'Vegan' : 'Veggie'} />}
                 </p>
               </div>
             </div>
+            {open.video && (
+              <iframe
+                src={`https://www.youtube-nocookie.com/embed/${open.video}?playsinline=1&rel=0`}
+                title={`Video: ${open.name}`}
+                allow="encrypted-media; picture-in-picture; fullscreen"
+                referrerPolicy="strict-origin-when-cross-origin"
+                loading="lazy"
+                className="mt-5 aspect-video w-full rounded-[24px] bg-track"
+              />
+            )}
+            {open.photo && <Photo path={open.photo} alt={open.name} className="mt-5 max-h-80 w-full rounded-[24px]" />}
             <Macros n={open} />
             {open.ingredients.length > 0 && (
               <>
@@ -210,5 +222,16 @@ export function Recipes({ today }: { today: DateKey }) {
         }}
       />
     </div>
+  );
+}
+
+/** The recipe's own picture: its photo, or the video's still. */
+function Cover({ r }: { r: Recipe }) {
+  const tile = <RecipeTile category={r.category} color={r.color} />;
+  return (
+    <span className="relative block size-14 shrink-0 overflow-hidden rounded-[18px] bg-track">
+      {r.photo ? <Photo path={r.photo} alt="" className="size-full" fallback={tile} /> : <img src={`https://i.ytimg.com/vi/${r.video}/mqdefault.jpg`} alt="" loading="lazy" className="size-full object-cover" />}
+      {r.video && <span aria-hidden className="absolute inset-0 grid place-items-center bg-black/25 text-white"><Play size={20} fill="currentColor" strokeWidth={0} /></span>}
+    </span>
   );
 }

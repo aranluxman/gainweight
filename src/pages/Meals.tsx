@@ -1,5 +1,5 @@
 import type { DateKey } from '../lib/types';
-import { PageHeader, Segmented } from '../components/ui';
+import { PageHeader, ProfileLink, Segmented } from '../components/ui';
 import { Recipes } from './Recipes';
 import { Prep } from './Prep';
 
@@ -8,7 +8,7 @@ export type MealsView = 'recipes' | 'prep';
 export function Meals({ today, view, onView }: { today: DateKey; view: MealsView; onView: (v: MealsView) => void }) {
   return (
     <div>
-      <PageHeader title="Meals" />
+      <PageHeader title="Meals" right={<ProfileLink />} />
       <Segmented
         label="Meals"
         value={view}

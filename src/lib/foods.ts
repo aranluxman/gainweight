@@ -1,8 +1,9 @@
 /** The built-in food database: loaded once, on demand, and cached for offline use by the service worker. */
 import { useEffect, useState } from 'react';
 import foodsUrl from '../data/foods.json?url';
-import type { DayLog, Diet, Nutrition } from './types';
+import type { Diet, Nutrition } from './types';
 import { scaleMicros } from './nutrients';
+import { looksVegan } from './diet';
 
 type Row = [name: string, group: number, diet: Diet, kcal: number, protein: number, carbs: number, fat: number, portions: [string, number][], score: number, micros?: number[]];
 
@@ -25,13 +26,16 @@ export interface FoodDb {
   foods: DbFood[];
 }
 
+const MIXED = new Set(['Dairy & eggs', 'Meals', 'Fast food', 'Snacks & sweets']);
+
 export function parseDb(raw: { groups: string[]; foods: Row[] }): FoodDb {
   return {
     groups: raw.groups,
     foods: raw.foods.map(([name, group, diet, k, p, c, f, portions, score, micros]) => ({
       name,
       group,
-      diet,
+      // Mixed dishes, fast food and sweets often hide milk or egg, so only plain foods count as vegan.
+      diet: diet === 0 && !MIXED.has(raw.groups[group]) && looksVegan(name) ? -1 : diet,
       per100: [k, p, c, f],
       portions,
       score,
@@ -157,21 +161,4 @@ const r1 = (n: number) => Math.round(n * 10) / 10;
 export function nutritionFor({ per100, micros }: Pick<DbFood, 'per100' | 'micros'>, grams: number): Nutrition & { carbs: number; fat: number } {
   const k = grams / 100;
   return { calories: Math.round(per100[0] * k), protein: r1(per100[1] * k), carbs: r1(per100[2] * k), fat: r1(per100[3] * k), ...(micros ? { micros: scaleMicros(micros, k) } : {}) };
-}
-
-/** Fill in vitamins on food that was logged before the app tracked them, by looking the name up again. */
-export function fillMicros(days: Record<string, DayLog>, db: FoodDb): Record<string, DayLog> {
-  const byName = new Map(db.foods.map((f) => [f.name, f]));
-  return Object.fromEntries(
-    Object.entries(days).map(([k, day]) => [
-      k,
-      {
-        ...day,
-        food: day.food.map((e) => {
-          const f = e.micros ? undefined : byName.get(e.name);
-          return f?.micros && f.per100[0] ? { ...e, micros: scaleMicros(f.micros, e.calories / f.per100[0]) } : e;
-        }),
-      },
-    ]),
-  );
 }

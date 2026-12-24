@@ -1,163 +1,154 @@
-/**
- * All persistence goes through this module. v1 uses localStorage.
- * To move to Supabase later, write another StorageAdapter with the same
- * shape and swap it in `adapter` below. Nothing else in the app touches storage.
- */
-import type { AppData, DayLog, FridgeItem, Nutrition } from './types';
-import { defaultSettings, SEED_RECIPES, V1_FOODS, V1_RECIPE_IDS } from './seed';
-import { emptyPrep, PREP_MENUS } from './prep';
+/** Shapes what's saved: a copy on the phone so the app opens instantly and works offline, and rows for Supabase. */
+import type { AppData, DateKey, DayLog, Food, PrepState, Recipe, Settings, WeighIn } from './types';
+import { defaultSettings, SEED_RECIPES } from './seed';
+import { emptyPrep } from './prep';
+import { emptyDay } from './logic';
 
-/** Bump when new built-in recipes ship, so existing saves pick them up once. */
-const SEED = 3;
-
-const KEY = 'gaintrack:v1';
-
-export interface StorageAdapter {
-  read(): string | null;
-  write(value: string): void;
-  clear(): void;
+export function freshData(settings: Settings): AppData {
+  return { settings, days: {}, foods: [], recipes: SEED_RECIPES, weighIns: [], prep: emptyPrep() };
 }
 
-const localAdapter: StorageAdapter = {
-  read: () => {
-    try {
-      return localStorage.getItem(KEY);
-    } catch {
-      return null;
-    }
-  },
-  write: (value) => {
-    try {
-      localStorage.setItem(KEY, value);
-    } catch (err) {
-      console.error('GainTrack: could not save', err);
-    }
-  },
-  clear: () => {
-    try {
-      localStorage.removeItem(KEY);
-    } catch {
-      /* ignore */
-    }
-  },
-};
+/* ---------- Copy on the phone ---------- */
 
-let adapter: StorageAdapter = localAdapter;
-
-/** Swap the storage backend (e.g. Supabase) without touching the rest of the app. */
-export function setStorageAdapter(next: StorageAdapter) {
-  adapter = next;
+export interface Cached {
+  data: AppData;
+  /** Changes that haven't reached the account yet. */
+  dirty: string[];
 }
+const key = (userId: string) => `gaintrack:account:${userId}`;
 
-export function freshData(): AppData {
-  return {
-    version: 1,
-    seed: SEED,
-    settings: defaultSettings(),
-    days: {},
-    foods: [],
-    recipes: SEED_RECIPES.map((r) => ({ ...r, ingredients: [...r.ingredients], steps: [...r.steps] })),
-    weighIns: [],
-    prep: emptyPrep(),
-    badges: [],
-    microsFilled: true,
-  };
-}
-
-/** Fill in anything missing (older saves, hand-edited imports) with defaults. */
-function normalize(raw: unknown): AppData {
-  if (!raw || typeof raw !== 'object') throw new Error('Not a GainTrack backup');
-  const r = raw as Partial<AppData>;
-  if (r.version !== 1) throw new Error('Unknown backup version');
-  const base = freshData();
-  const upgraded = upgradeSeeds(r, base);
-  return {
-    version: 1,
-    seed: SEED,
-    settings: {
-      ...base.settings,
-      ...(r.settings ?? {}),
-      checklist: { ...base.settings.checklist, ...(r.settings?.checklist ?? {}) },
-    },
-    days: upgraded.days,
-    foods: upgraded.foods,
-    recipes: upgraded.recipes,
-    weighIns: Array.isArray(r.weighIns) ? r.weighIns : [],
-    prep: { ...base.prep, ...(r.prep ?? {}), fridge: upgraded.fridge },
-    badges: Array.isArray(r.badges) ? r.badges : [],
-    microsFilled: r.microsFilled === true,
-  };
-}
-
-/**
- * v1 -> v2: add the new built-in recipes and fill in carbs, fat and the meat/egg flag on the old ones.
- * v2 -> v3: fill in vitamins on built-in recipes, and on recipes and prep boxes you already logged.
- * Your own edits, your own recipes and anything you deleted stay exactly as you left them.
- */
-function upgradeSeeds(r: Partial<AppData>, base: AppData): Pick<AppData, 'foods' | 'recipes' | 'days'> & { fridge: FridgeItem[] } {
-  const recipes = Array.isArray(r.recipes) ? r.recipes : base.recipes;
-  const foods = Array.isArray(r.foods) ? r.foods : base.foods;
-  const days: Record<string, DayLog> = r.days && typeof r.days === 'object' ? r.days : {};
-  const fridge = r.prep?.fridge ?? [];
-  const from = r.seed ?? 1;
-  if (from >= SEED) return { foods, recipes, days, fridge };
-  const known = new Map<string, Nutrition>([...PREP_MENUS.flatMap((m) => m.items), ...base.recipes].map((x) => [x.name, x]));
-  // Same name and same calories: it's ours, unchanged, so our vitamin numbers fit.
-  const vitamins = <T extends Nutrition & { name: string }>(x: T): T => {
-    const k = known.get(x.name);
-    return !x.micros && k?.micros && k.calories === x.calories ? { ...x, micros: k.micros } : x;
-  };
-  const builtIn = new Map(base.recipes.map((x) => [x.id, x]));
-  const have = new Set(recipes.map((x) => x.id));
-  const filled = recipes.map((x) => {
-    const b = builtIn.get(x.id);
-    // Only trust our macros if you haven't changed the recipe's calories.
-    if (!b || b.calories !== x.calories) return x;
-    return { ...x, carbs: x.carbs ?? b.carbs, fat: x.fat ?? b.fat, diet: x.diet ?? b.diet, tags: x.tags ?? b.tags, eggs: x.eggs ?? b.eggs, micros: x.micros ?? b.micros };
-  });
-  return {
-    // Only v1 saves get the new recipes: on a v2 save, a missing one was deleted on purpose.
-    recipes: from >= 2 ? filled : [...filled, ...base.recipes.filter((b) => !have.has(b.id) && !V1_RECIPE_IDS.has(b.id))],
-    days: Object.fromEntries(Object.entries(days).map(([k, d]) => [k, { ...d, food: (d.food ?? []).map(vitamins) }])),
-    fridge: fridge.map(vitamins),
-    foods: from >= 2 ? foods : foods.filter((f) => {
-      const old = V1_FOODS[f.id];
-      return !(old && old[0] === f.calories && old[1] === f.protein);
-    }),
-  };
-}
-
-export function loadData(): AppData {
-  const text = adapter.read();
-  if (!text) return freshData();
+export function readCache(userId: string): Cached | null {
   try {
-    return normalize(JSON.parse(text));
-  } catch (err) {
-    console.error('GainTrack: saved data unreadable, starting fresh', err);
-    return freshData();
-  }
-}
-
-export function saveData(data: AppData) {
-  adapter.write(JSON.stringify(data));
-}
-
-export function exportJSON(data: AppData): string {
-  return JSON.stringify(data, null, 2);
-}
-
-/** Throws a readable Error if the text isn't a valid backup. */
-export function importJSON(text: string): AppData {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
+    const c = JSON.parse(localStorage.getItem(key(userId)) ?? 'null') as Cached | null;
+    if (!c?.data?.settings) return null;
+    return { data: { ...c.data, settings: fillSettings(c.data.settings), recipes: mergeRecipes(c.data as unknown as Library) }, dirty: Array.isArray(c.dirty) ? c.dirty : [] };
   } catch {
-    throw new Error('That file isn’t valid JSON');
+    return null;
   }
-  return normalize(parsed);
 }
 
-export function resetData(): AppData {
-  adapter.clear();
-  return freshData();
+export function writeCache(userId: string, { data, dirty }: Cached) {
+  try {
+    const { settings, days, weighIns } = data;
+    localStorage.setItem(key(userId), JSON.stringify({ data: { settings, days, weighIns, ...toLibrary(data) }, dirty }));
+    // index.html reads this before the app loads, so there's no white flash at night.
+    localStorage.setItem('gaintrack:theme', settings.theme);
+  } catch (err) {
+    console.error('GainTrack: could not save on this phone', err);
+  }
 }
+
+export function clearCache(userId: string) {
+  try {
+    localStorage.removeItem(key(userId));
+  } catch {
+    /* ignore */
+  }
+}
+
+/* ---------- What changed ---------- */
+
+/** Names what differs between two versions of the data: 'profile', 'library', 'day:2026-12-24', 'weigh:2026-12-24'. */
+export function changedKeys(a: AppData, b: AppData): string[] {
+  const out: string[] = [];
+  if (a.settings !== b.settings) out.push('profile');
+  if (a.foods !== b.foods || a.recipes !== b.recipes || a.prep !== b.prep) out.push('library');
+  if (a.days !== b.days) for (const k of new Set([...Object.keys(a.days), ...Object.keys(b.days)])) if (a.days[k] !== b.days[k]) out.push(`day:${k}`);
+  if (a.weighIns !== b.weighIns) {
+    const at = (l: WeighIn[], d: DateKey) => l.find((w) => w.date === d)?.weight;
+    for (const d of new Set([...a.weighIns, ...b.weighIns].map((w) => w.date))) if (at(a.weighIns, d) !== at(b.weighIns, d)) out.push(`weigh:${d}`);
+  }
+  return out;
+}
+
+/** The account's version, except for things changed here that haven't been sent yet. */
+export function mergeRemote(remote: AppData, local: AppData, dirty: Iterable<string>): AppData {
+  const out: AppData = { ...remote, days: { ...remote.days }, weighIns: [...remote.weighIns] };
+  for (const k of dirty) {
+    const [kind, date] = k.split(':');
+    if (kind === 'profile') out.settings = local.settings;
+    else if (kind === 'library') Object.assign(out, { foods: local.foods, recipes: local.recipes, prep: local.prep });
+    else if (kind === 'day') {
+      if (local.days[date]) out.days[date] = local.days[date];
+    } else if (kind === 'weigh') {
+      const mine = local.weighIns.find((w) => w.date === date);
+      out.weighIns = [...out.weighIns.filter((w) => w.date !== date), ...(mine ? [mine] : [])];
+    }
+  }
+  return out;
+}
+
+/* ---------- Recipes: only what differs from the built-in ones is saved ---------- */
+
+export interface Library {
+  foods: Food[];
+  /** Your own recipes, and built-in ones you edited */
+  recipes: Recipe[];
+  /** Built-in recipes you deleted */
+  removed: string[];
+  prep: PrepState;
+}
+
+const BUILT_IN = new Map(SEED_RECIPES.map((r) => [r.id, r]));
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+export function toLibrary({ foods, recipes, prep }: Pick<AppData, 'foods' | 'recipes' | 'prep'>): Library {
+  const have = new Set(recipes.map((r) => r.id));
+  return { foods, prep, recipes: recipes.filter((r) => !same(BUILT_IN.get(r.id), r)), removed: SEED_RECIPES.filter((r) => !have.has(r.id)).map((r) => r.id) };
+}
+
+export function mergeRecipes(lib: Partial<Library> | null | undefined): Recipe[] {
+  const mine = new Map((Array.isArray(lib?.recipes) ? lib.recipes : []).map((r) => [r.id, r]));
+  const gone = new Set(lib?.removed ?? []);
+  return [...SEED_RECIPES.filter((r) => !gone.has(r.id)).map((r) => mine.get(r.id) ?? r), ...[...mine.values()].filter((r) => !BUILT_IN.has(r.id))];
+}
+
+export const fromLibrary = (lib: Partial<Library> | null | undefined): Pick<AppData, 'foods' | 'recipes' | 'prep'> => ({
+  foods: Array.isArray(lib?.foods) ? lib.foods : [],
+  recipes: mergeRecipes(lib),
+  prep: { ...emptyPrep(), ...(lib?.prep ?? {}) },
+});
+
+export const fromDay = (raw: Partial<DayLog> | null): DayLog => ({ ...emptyDay(), ...(raw ?? {}) });
+
+/* ---------- Settings <-> the profiles table ---------- */
+
+/** Fills in settings added in later versions of the app. */
+export function fillSettings(s: Partial<Settings>): Settings {
+  const base = defaultSettings();
+  return { ...base, ...s, checklist: { ...base.checklist, ...(s.checklist ?? {}) } };
+}
+
+export interface ProfileRow {
+  name: string;
+  gender: string;
+  age: number;
+  age_on: string;
+  height_cm: number;
+  start_weight_lb: number;
+  goal_weight_lb: number;
+  goal: string;
+  diet: string;
+  diet_days: number[];
+  heard_from: string;
+  avatar_path: string | null;
+  settings: Partial<Settings>;
+}
+
+export function toRow(s: Settings): ProfileRow {
+  const { name, gender, age, ageOn, heightCm, startWeight, goalWeight, goal, diet, vegDays, heardFrom, avatar, ...settings } = s;
+  return {
+    name, gender, age, age_on: ageOn, height_cm: heightCm, start_weight_lb: startWeight, goal_weight_lb: goalWeight, goal, diet, diet_days: vegDays, heard_from: heardFrom,
+    avatar_path: avatar ?? null, settings,
+  };
+}
+
+export function fromRow(r: ProfileRow): Settings {
+  return fillSettings({
+    ...r.settings, name: r.name, gender: r.gender as Settings['gender'], age: r.age, ageOn: r.age_on, heightCm: Number(r.height_cm), startWeight: Number(r.start_weight_lb),
+    goalWeight: Number(r.goal_weight_lb), goal: r.goal as Settings['goal'], diet: r.diet as Settings['diet'], vegDays: r.diet_days ?? [], heardFrom: r.heard_from, avatar: r.avatar_path ?? undefined,
+  });
+}
+
+/** Everything the account holds, as one file to keep. */
+export const exportJSON = (data: AppData) => JSON.stringify({ app: 'GainTrack', settings: data.settings, days: data.days, weighIns: data.weighIns, ...toLibrary(data) }, null, 2);

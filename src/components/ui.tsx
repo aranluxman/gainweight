@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, Leaf, type LucideIcon } from 'lucide-react';
+import { useStore } from '../state/store';
+import { Avatar } from './Photo';
 
 export function Card({ className = '', children }: { className?: string; children: ReactNode }) {
   return <div className={`card ${className}`}>{children}</div>;
@@ -265,5 +267,20 @@ export function VegTag({ label = 'Veggie' }: { label?: string }) {
     <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[12px] font-semibold text-accent-text">
       <Leaf size={12} strokeWidth={2.4} /> {label}
     </span>
+  );
+}
+
+/** The app icon itself, so a new icon shows up everywhere at once. */
+export function Logo({ size = 32 }: { size?: number }) {
+  return <img src="/pwa-192.png" alt="" width={size} height={size} style={{ borderRadius: size * 0.27 }} />;
+}
+
+/** Your picture, top right on every page. Opens Profile. */
+export function ProfileLink() {
+  const { settings } = useStore().data;
+  return (
+    <a href="#profile" aria-label="Open your profile" className="press block rounded-full ring-2 ring-card">
+      <Avatar path={settings.avatar} name={settings.name} />
+    </a>
   );
 }

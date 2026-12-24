@@ -1,25 +1,25 @@
-import type { ChecklistId, MealId, Recipe, RecipeCategory, Settings } from './types';
+import type { ChecklistId, Goal, MealId, Recipe, RecipeCategory, Settings } from './types';
 import recipes from '../data/recipes.json';
 import { todayKey } from './dates';
 
 export const MEALS: { id: MealId; label: string; short: string }[] = [
   { id: 'breakfast', label: 'Breakfast', short: 'Breakfast' },
-  { id: 'snack', label: 'School Snack', short: 'Snack' },
+  { id: 'snack', label: 'Snack', short: 'Snack' },
   { id: 'lunch', label: 'Lunch', short: 'Lunch' },
-  { id: 'smoothie', label: 'After Workout Smoothie', short: 'Smoothie' },
+  { id: 'smoothie', label: 'Smoothie', short: 'Smoothie' },
   { id: 'dinner', label: 'Dinner', short: 'Dinner' },
   { id: 'evening', label: 'Evening Snack', short: 'Evening' },
 ];
 
-export const CHECKLIST: { id: ChecklistId; label: string; sub: string; vegSub?: string }[] = [
-  { id: 'breakfast', label: 'Breakfast', sub: 'Eggs on toast' },
-  { id: 'snack', label: 'School snack', sub: 'Something real, 300+ calories' },
-  { id: 'lunch', label: 'Lunch', sub: 'Finish the whole box' },
-  { id: 'smoothie', label: 'Daily Gainer smoothie', sub: 'Milk, banana, oats, peanut butter' },
-  { id: 'dinner', label: 'Dinner', sub: 'Go big on rice', vegSub: 'Paneer, dal or chickpeas' },
-  { id: 'evening', label: 'Evening snack', sub: 'Milk and PB toast' },
-  { id: 'workout', label: 'Push ups, plank, pull ups', sub: '30 reps, 5 min, then smoothie' },
-  { id: 'sleep', label: 'Slept 8+ hours', sub: 'Last night' },
+export const CHECKLIST: { id: ChecklistId; label: string; sub: string }[] = [
+  { id: 'breakfast', label: 'Breakfast', sub: 'Protein and something filling' },
+  { id: 'snack', label: 'Snack', sub: 'Fruit, nuts, yogurt or a sandwich' },
+  { id: 'lunch', label: 'Lunch', sub: 'Half the plate veg, plus protein and carbs' },
+  { id: 'smoothie', label: 'Smoothie', sub: 'Easy calories, good after training' },
+  { id: 'dinner', label: 'Dinner', sub: 'Protein, carbs and two kinds of veg' },
+  { id: 'evening', label: 'Evening snack', sub: 'Something light before bed' },
+  { id: 'workout', label: 'Moved my body', sub: 'Training, a walk, anything that counts' },
+  { id: 'sleep', label: 'Slept well', sub: '8 hours or more last night' },
 ];
 
 /** Meal boxes that make a day "complete" (when they are switched on in Settings). */
@@ -33,132 +33,76 @@ export const CATEGORIES: { id: RecipeCategory; label: string }[] = [
   { id: 'smoothies', label: 'Smoothies' },
 ];
 
+/** Stand-ins for anything missing from a saved profile. Onboarding fills in the real ones. */
 export function defaultSettings(): Settings {
   return {
-    name: 'Aran',
-    startWeight: 128.6,
+    name: '',
+    gender: 'male',
+    age: 18,
+    ageOn: todayKey(),
+    heightCm: 170,
+    startWeight: 150,
+    goalWeight: 150,
     startDate: todayKey(),
-    calorieGoal: 2800,
-    proteinGoal: 110,
-    eggGoalWeek: 20,
-    eggGoalDay: 3,
-    weeklyGainGoal: 0.5,
-    checklist: {
-      breakfast: true,
-      snack: true,
-      lunch: true,
-      smoothie: true,
-      dinner: true,
-      evening: false,
-      workout: true,
-      sleep: true,
-    },
-    theme: 'auto',
-    vegDays: [4],
+    goal: 'maintain',
+    diet: 'none',
+    vegDays: [],
     vegEggs: true,
+    heardFrom: '',
+    calorieGoal: 2200,
+    proteinGoal: 80,
+    weeklyGoal: 0,
+    checklist: { breakfast: true, snack: false, lunch: true, smoothie: false, dinner: true, evening: false, workout: true, sleep: true },
+    theme: 'auto',
     starred: ['Boiled egg', 'Whole wheat bread', 'White rice, cooked', 'Broccoli, steamed', 'Apple', 'Banana', 'Water'],
+    trackers: ['weight', 'calories', 'vitamins', 'fiber'],
   };
 }
 
+export const HEARD_FROM = ['Friend or family', 'TikTok', 'Instagram', 'YouTube', 'Google search', 'School or team', 'Other'];
+
 /** 61 easy recipes. Edit scripts/recipe-source.mjs and run `npm run data` to change them. */
 export const SEED_RECIPES = recipes as unknown as Recipe[];
-
-/** Ids that shipped in v1. If one is missing from a v1 save, it was deleted on purpose. */
-export const V1_RECIPE_IDS = new Set(SEED_RECIPES.slice(0, 19).map((r) => r.id));
-
-/** v1's quick-add list, replaced by the searchable food database. Unchanged copies are dropped on upgrade. */
-export const V1_FOODS: Record<string, [calories: number, protein: number]> = {
-  egg: [78, 6], toast: [80, 4], pb: [190, 8], banana: [105, 1], milk: [150, 8], chocmilk: [210, 8], oats: [150, 5], rice: [205, 4],
-  chicken: [250, 46], yogurt: [130, 17], trail: [175, 5], granola: [190, 4], apple: [95, 0], hummus: [70, 2], gogo: [60, 0], tuna: [120, 26],
-  lentils: [230, 18], paneer: [265, 18], pbsandwich: [350, 13], gainer: [600, 22],
-};
 
 export interface Tip {
   id: string;
   title: string;
   body: string;
-  tone?: 'orange' | 'green' | 'blue';
+  /** Only for people with this goal */
+  goal?: Goal;
 }
 
-export const WHY_THIS_WORKS: Tip = {
-  id: 'why',
-  title: 'Why this works',
-  body:
-    "Workouts order the bricks. Food is the delivery truck. Push ups, sprints and pull ups tell your body to build muscle, but if the truck doesn't show up with enough calories and protein, nothing gets built. No truck, no building.",
-};
-
 export const FOOD_TIPS: Tip[] = [
-  {
-    id: 'scale',
-    title: 'The scale only tells you if it’s working',
-    body: 'Eating is what actually does it. Tick the boxes every day and the scale will follow.',
-    tone: 'green',
-  },
-  {
-    id: 'rice',
-    title: 'Go big on rice',
-    body: 'White rice is fine and goes down easier than brown rice. A bigger rice portion is the easiest 200 calories you will ever add.',
-  },
-  {
-    id: 'plain',
-    title: 'Never eat chicken and rice plain',
-    body: 'Add sauce, veg and a little oil or butter. Tastier food means you eat more of it, and the oil adds calories for free.',
-  },
-  {
-    id: 'pair',
-    title: 'Pair the light stuff',
-    body: 'Apples, carrots and broccoli are healthy but low calorie. Pair them: apple + peanut butter, carrots + hummus. Save broccoli for dinner.',
-  },
-  {
-    id: 'gogo',
-    title: 'Go Go Squeeze is an extra',
-    body: 'It’s fine on top, but it’s 60 calories. It is not the real snack. Pair it with a PB sandwich or trail mix.',
-  },
-  {
-    id: 'protein-mix',
-    title: 'Eggs are great, mix it up',
-    body: 'Hit your 20 eggs a week, then get the rest of your protein from chicken, Greek yogurt, milk, lentils, paneer and tuna.',
-  },
-  {
-    id: 'smoothie',
-    title: 'The smoothie is non negotiable',
-    body: '600 calories in 3 minutes. Tie it to your push ups and plank: finish the plank, blend, drink.',
-    tone: 'orange',
-  },
-  {
-    id: 'sleep',
-    title: 'Sleep is when you grow',
-    body: 'Aim for 8 to 10 hours. Muscle gets built while you sleep, not while you lift. Busy night? Lights out at 7:20 still counts.',
-    tone: 'blue',
-  },
-  {
-    id: 'weighin',
-    title: 'Weigh in the same way every week',
-    body: 'Once a week, Sunday morning, after the bathroom and before eating. Daily weight jumps around and means nothing.',
-  },
-  {
-    id: 'pace',
-    title: 'Slow is the right speed',
-    body: '0.5 lb a week is healthy gain: mostly muscle, not fat. That is 26 lb in a year.',
-  },
+  { id: 'scale', title: 'The scale only tells you if it’s working', body: 'Eating is what does it. Log your meals and the scale will follow.' },
+  { id: 'rice', title: 'Go bigger on carbs', body: 'A bigger scoop of rice, pasta or potatoes is the easiest 200 calories you will ever add.', goal: 'gain' },
+  { id: 'drink', title: 'Drink some of your calories', body: 'Milk, banana, oats and peanut butter in a blender is about 600 calories in 3 minutes.', goal: 'gain' },
+  { id: 'pace-gain', title: 'Slow is the right speed', body: 'About 0.5 lb a week is healthy gain: more muscle, less fat. That’s 26 lb in a year.', goal: 'gain' },
+  { id: 'full', title: 'Fill up on protein and veg first', body: 'They take longer to eat and digest, so you stay full on fewer calories.', goal: 'lose' },
+  { id: 'liquid', title: 'Watch what you drink', body: 'Pop, juice and fancy coffees add up fast and barely fill you up. Water is the easy win.', goal: 'lose' },
+  { id: 'pace-lose', title: 'Never skip meals to catch up', body: 'Skipping makes you overeat later. Up to 1 lb a week is steady and keeps your muscle.', goal: 'lose' },
+  { id: 'steady', title: 'Steady beats perfect', body: 'One big dinner changes nothing. What you eat most days is what counts.', goal: 'maintain' },
+  { id: 'colour', title: 'Eat more colours', body: 'Each colour of fruit and veg brings different vitamins. Try for three in a day.' },
+  { id: 'pair', title: 'Pair the light stuff', body: 'Fruit or veg with protein or fat keeps you going longer: apple and peanut butter, carrots and hummus.' },
+  { id: 'iron', title: 'Plant iron needs vitamin C', body: 'Lentils with tomato, or spinach with lemon. Vitamin C helps you absorb far more of it.' },
+  { id: 'sleep', title: 'Sleep is when you recover', body: 'Teens need 8 to 10 hours, adults 7 to 9. Short nights make you hungrier the next day.' },
+  { id: 'weighin', title: 'Weigh in the same way every week', body: 'Once a week, in the morning, after the bathroom and before eating. Daily numbers jump around and mean little.' },
 ];
 
 export const SUPPLEMENT_TIPS: Tip[] = [
   {
     id: 'powder',
     title: 'Protein powder',
-    body: 'It’s just food in powder form. Only use it if you really struggle to hit protein from meals, and ask your parents first.',
+    body: 'It’s just food in powder form. Only use it if you really struggle to hit protein from meals, and if you’re under 18, ask your parents first.',
   },
   {
     id: 'creatine',
     title: 'Creatine',
-    body: 'Skip it until you’re 18.',
+    body: 'Under 18? Skip it. Adults: check with a doctor first, more so if you have kidney problems.',
   },
   {
     id: 'first',
     title: 'Real food and sleep come first',
-    body: 'No supplement beats eating 5 times a day and sleeping 8+ hours.',
-    tone: 'green',
+    body: 'No supplement makes up for skipped meals and short nights.',
   },
 ];
 
@@ -173,21 +117,16 @@ export const QUOTES: Quote[] = [
   { text: 'You miss 100% of the shots you don’t take.', by: 'Wayne Gretzky' },
   { text: 'Every meal is a rep. Don’t skip reps.' },
   { text: 'It’s the little details that are vital. Little things make big things happen.', by: 'John Wooden' },
-  { text: '0.5 lb a week is 26 lb a year. Slow gains are still gains.' },
   { text: 'Champions keep playing until they get it right.', by: 'Billie Jean King' },
   { text: 'You can’t out-train an empty plate.' },
   { text: 'Hard work beats talent when talent doesn’t work hard.', by: 'Tim Notke' },
-  { text: 'Nobody sprints fast on an empty tank.' },
   { text: 'I can accept failure, everyone fails at something. But I can’t accept not trying.', by: 'Michael Jordan' },
   { text: 'Boring and consistent beats exciting and random.' },
   { text: 'To give anything less than your best is to sacrifice the gift.', by: 'Steve Prefontaine' },
   { text: 'Eat like it’s part of practice. Because it is.' },
   { text: 'Do not let what you cannot do interfere with what you can do.', by: 'John Wooden' },
-  { text: 'You don’t have to feel like it. You just have to start chewing.' },
   { text: 'Success isn’t owned. It’s leased, and rent is due every day.', by: 'J.J. Watt' },
-  { text: 'The 200 is won in the kitchen, one plate at a time.' },
   { text: 'The triumph can’t be had without the struggle.', by: 'Wilma Rudolph' },
-  { text: 'Muscle is built from leftovers: what you eat after your body has what it needs.' },
   { text: 'We are what we repeatedly do. Excellence, then, is not an act, but a habit.', by: 'Will Durant' },
   { text: 'Future you is being built by today’s lunch.' },
   { text: 'I just wish people would realize that anything’s possible if you try.', by: 'Terry Fox' },

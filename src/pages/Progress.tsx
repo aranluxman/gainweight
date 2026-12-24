@@ -1,21 +1,15 @@
 import { useMemo, useState } from 'react';
-import { CalendarClock, Scale, TrendingDown, X } from 'lucide-react';
+import { CalendarClock, Check, Scale, SlidersHorizontal, TrendingDown, X } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
-import {
-  consistencyGrid,
-  daysSinceWeighIn,
-  eggHistory,
-  gainStats,
-  goalWeightAt,
-  isNotMoving,
-  round1,
-  weightSeries,
-} from '../lib/logic';
-import { addDays, daysBetween, formatShort, fromKey } from '../lib/dates';
+import { bestStreak, computeStreak, consistencyGrid, daysSinceWeighIn, gainStats, goalWeightAt, requiredItems, round1, twoWeekChange, weightSeries } from '../lib/logic';
+import { ageNow, GOAL_LABEL, safeGoal } from '../lib/plan';
+import { trackerInfo, trackerWeek, weightNote, weightProgress } from '../lib/trackers';
+import { CustomizeGoals } from '../components/Goals';
+import { addDays, daysBetween, formatShort } from '../lib/dates';
 import type { DateKey } from '../lib/types';
-import { Card, Field, IconTile, PageHeader, PrimaryButton, SectionTitle, inputClass } from '../components/ui';
+import { Bar, Card, Field, IconTile, PageHeader, PrimaryButton, ProfileLink, SecondaryButton, SectionTitle, inputClass } from '../components/ui';
 import { Sheet } from '../components/Sheet';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -25,16 +19,22 @@ export function Progress({ today }: { today: DateKey }) {
   const toast = useToast();
   const { settings, weighIns } = data;
   const [sheet, setSheet] = useState(false);
+  const [customize, setCustomize] = useState(false);
   const [date, setDate] = useState(today);
   const [weight, setWeight] = useState('');
 
   const stats = gainStats(settings, weighIns);
-  const notMoving = isNotMoving(settings, weighIns);
+  const goal = safeGoal(settings.goal, ageNow(settings, today));
+  const note = weightNote(settings, twoWeekChange(settings, weighIns));
+  const toGoal = weightProgress(settings, weighIns);
+  // Moving the right way is green. Which way that is depends on the goal.
+  const good = goal === 'maintain' ? toGoal.hit : goal === 'gain' ? stats.gained > 0 : stats.gained < 0;
   const sinceWeighIn = daysSinceWeighIn(settings, weighIns, today);
-  const isSunday = fromKey(today).getDay() === 0;
   const weighedToday = weighIns.some((w) => w.date === today);
   const grid = consistencyGrid(data, today, 4);
-  const eggs = eggHistory(data.days, today, 6);
+  const required = requiredItems(settings);
+  const streak = computeStreak(data.days, required, today);
+  const best = Math.max(streak, bestStreak(data.days, required));
   const goalNow = goalWeightAt(settings, today);
 
   const chart = useMemo(() => {
@@ -70,7 +70,7 @@ export function Progress({ today }: { today: DateKey }) {
   const save = (e: React.FormEvent) => {
     e.preventDefault();
     const w = Number(weight);
-    if (!Number.isFinite(w) || w < 50 || w > 400) return;
+    if (!Number.isFinite(w) || w < 50 || w > 700) return;
     addWeighIn(date, round1(w));
     setSheet(false);
     const diff = round1(w - stats.current);
@@ -81,7 +81,7 @@ export function Progress({ today }: { today: DateKey }) {
 
   return (
     <div>
-      <PageHeader title="Progress" />
+      <PageHeader title="Progress" right={<ProfileLink />} />
 
       {sinceWeighIn >= 7 && !weighedToday && (
         <Card className="mb-3 flex items-center gap-3.5 p-4">
@@ -89,7 +89,7 @@ export function Progress({ today }: { today: DateKey }) {
             <CalendarClock size={21} />
           </IconTile>
           <div className="min-w-0 flex-1">
-            <p className="text-[16px] font-semibold">{isSunday ? 'It’s weigh-in morning' : 'Time for a weigh-in'}</p>
+            <p className="text-[16px] font-semibold">Time for a weigh-in</p>
             <p className="text-[14px] text-muted">
               {weighIns.length ? `Last one was ${sinceWeighIn} days ago.` : 'Log your first one.'} Before eating, same as always.
             </p>
@@ -97,15 +97,15 @@ export function Progress({ today }: { today: DateKey }) {
         </Card>
       )}
 
-      {notMoving && (
+      {note && (
         <div className="mb-3 flex items-start gap-3.5 rounded-[26px] bg-orange-soft p-4">
           <IconTile color="#f97316" size={44}>
             <TrendingDown size={21} />
           </IconTile>
           <div>
-            <p className="text-[16px] font-semibold text-orange-text">Not moving?</p>
+            <p className="text-[16px] font-semibold text-orange-text">{note.title}</p>
             <p className="mt-0.5 text-[14px] leading-relaxed text-orange-text">
-              Weight hasn’t gone up in 2 weeks. Add one more snack or a bigger rice portion.
+              {note.body}
             </p>
           </div>
         </div>
@@ -115,16 +115,24 @@ export function Progress({ today }: { today: DateKey }) {
         <Stat label="Start" value={settings.startWeight.toFixed(1)} />
         <Stat label="Now" value={stats.current.toFixed(1)} />
         <Stat
-          label="Gained"
+          label="Change"
           value={`${stats.gained > 0 ? '+' : ''}${stats.gained.toFixed(1)}`}
-          tone={stats.gained > 0 ? 'green' : stats.gained < 0 ? 'orange' : undefined}
+          tone={!weighIns.length || !stats.gained ? undefined : good ? 'green' : 'orange'}
         />
       </div>
 
+      <Card className="mt-3 p-5">
+        <div className="mb-2.5 flex items-baseline justify-between gap-3">
+          <p className="text-[16px] font-semibold">{GOAL_LABEL[goal]}{goal !== 'maintain' && <span className="num font-medium text-muted"> to {settings.goalWeight} lb</span>}</p>
+          <p className="num text-[15px] text-muted">{toGoal.text}</p>
+        </div>
+        <Bar value={toGoal.pct} color={toGoal.hit || good ? undefined : 'var(--color-orange)'} />
+      </Card>
+
       <Card className="mt-3 p-4 pb-3">
         <div className="flex items-baseline justify-between">
-          <p className="text-[15px] font-semibold text-muted">Weight (lb) vs goal</p>
-          <p className="num text-[14px] text-faint">Goal today {goalNow.toFixed(1)}</p>
+          <p className="text-[15px] font-semibold text-muted">Weight in pounds</p>
+          <p className="num text-[14px] text-faint">Plan today {goalNow.toFixed(1)}</p>
         </div>
         <div className="-mx-2 mt-2 h-52">
           <ResponsiveContainer width="100%" height="100%">
@@ -155,7 +163,7 @@ export function Progress({ today }: { today: DateKey }) {
                 cursor={{ stroke: 'var(--color-fill-2)' }}
                 contentStyle={{ background: 'var(--color-card)', color: 'var(--color-ink)', border: '1px solid var(--color-line)', borderRadius: 16, fontSize: 14 }}
                 labelFormatter={(x) => formatShort(addDays(settings.startDate, Number(x)))}
-                formatter={(v, name) => [`${Number(v).toFixed(1)} lb`, name === 'goal' ? 'Goal' : 'Weight']}
+                formatter={(v, name) => [`${Number(v).toFixed(1)} lb`, name === 'goal' ? 'Plan' : 'Weight']}
               />
               <Line data={chart.goal} dataKey="goal" stroke="var(--color-faint)" strokeWidth={2} strokeDasharray="5 6" dot={false} isAnimationActive={false} />
               <Line
@@ -177,7 +185,7 @@ export function Progress({ today }: { today: DateKey }) {
           ) : (
             <>
               Avg{' '}
-              <span className={stats.avgPerWeek >= settings.weeklyGainGoal * 0.8 ? 'font-semibold text-accent-text' : 'font-semibold text-ink'}>
+              <span className={`font-semibold ${good ? 'text-accent-text' : 'text-ink'}`}>
                 {stats.avgPerWeek > 0 ? '+' : ''}
                 {stats.avgPerWeek.toFixed(2)} lb
               </span>{' '}
@@ -191,7 +199,14 @@ export function Progress({ today }: { today: DateKey }) {
         <Scale size={20} /> Log weekly weigh-in
       </PrimaryButton>
 
-      <SectionTitle>Consistency</SectionTitle>
+      <SectionTitle right={<span className="text-[15px] text-muted">This week</span>}>Your goals</SectionTitle>
+      <div className="space-y-3">
+        {settings.trackers.filter((id) => id !== 'weight' && trackerInfo(id)).map((id) => <WeekGoal key={id} id={id} today={today} />)}
+      </div>
+      <SecondaryButton className="mt-3 w-full" onClick={() => setCustomize(true)}><SlidersHorizontal size={18} /> Customize goals</SecondaryButton>
+      <CustomizeGoals open={customize} onClose={() => setCustomize(false)} />
+
+      <SectionTitle right={<span className="num text-[15px] text-muted">Best streak {best} {best === 1 ? 'day' : 'days'}</span>}>Consistency</SectionTitle>
       <Card className="p-5">
         <div className="grid grid-cols-7 gap-2 pb-2">
           {DAY_LETTERS.map((d, i) => (
@@ -222,36 +237,10 @@ export function Progress({ today }: { today: DateKey }) {
           ))}
         </div>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
-          <Legend className="bg-accent" label="All meals + smoothie" />
+          <Legend className="bg-accent" label="All meals done" />
           <Legend className="bg-orange-soft ring-2 ring-orange ring-inset" label="Today" />
           <Legend className="bg-track" label="Not finished" />
         </div>
-      </Card>
-
-      <SectionTitle>Eggs per week</SectionTitle>
-      <Card className="p-4">
-        <div className="flex h-36 items-end gap-2.5">
-          {eggs.map((w, i) => {
-            const pct = Math.min(1, w.total / settings.eggGoalWeek);
-            const hit = w.total >= settings.eggGoalWeek;
-            const current = i === eggs.length - 1;
-            return (
-              <div key={w.weekOf} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5">
-                <span className={`num text-[12px] font-bold ${hit ? 'text-accent-text' : 'text-muted'}`}>{w.total}</span>
-                <div className="relative w-full flex-1 overflow-hidden rounded-lg bg-soft">
-                  <div
-                    className={`absolute inset-x-0 bottom-0 rounded-lg ${hit ? 'bg-accent' : current ? 'bg-accent/60' : 'bg-fill-2'}`}
-                    style={{ height: `${pct * 100}%`, transition: 'height 600ms var(--ease-out-quint)' }}
-                  />
-                </div>
-                <span className={`text-[12px] ${current ? 'font-semibold text-ink' : 'text-faint'}`}>
-                  {current ? 'Now' : formatShort(w.weekOf).replace(/\.$/, '')}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        <p className="mt-3 text-[14px] text-muted">Goal: {settings.eggGoalWeek} eggs a week (Mon to Sun)</p>
       </Card>
 
       {sorted.length > 0 && (
@@ -264,7 +253,7 @@ export function Progress({ today }: { today: DateKey }) {
               return (
                 <div key={w.id} className="flex items-center gap-3 py-3 pr-2 pl-4">
                   <span className="flex-1 text-[15px] font-medium">{formatShort(w.date)}</span>
-                  <span className={`num text-[14px] font-semibold ${diff > 0 ? 'text-accent-text' : diff < 0 ? 'text-orange-text' : 'text-muted'}`}>
+                  <span className={`num text-[14px] font-semibold text-muted`}>
                     {diff > 0 ? '+' : ''}
                     {diff.toFixed(1)}
                   </span>
@@ -285,7 +274,7 @@ export function Progress({ today }: { today: DateKey }) {
 
       <Sheet open={sheet} onClose={() => setSheet(false)} title="Weekly weigh-in">
         <form onSubmit={save} className="space-y-4 pt-1">
-          <p className="text-[14px] leading-relaxed text-muted">Sunday morning, after the bathroom, before you eat. Same every week.</p>
+          <p className="text-[14px] leading-relaxed text-muted">In the morning, after the bathroom, before you eat. Same day every week.</p>
           <Field label="Weight (lb)">
             <input
               value={weight}
@@ -294,7 +283,7 @@ export function Progress({ today }: { today: DateKey }) {
               inputMode="decimal"
               step="0.1"
               min="50"
-              max="400"
+              max="700"
               className={`${inputClass} num h-16 text-center text-[32px] font-bold`}
               autoFocus
               required
@@ -310,11 +299,36 @@ export function Progress({ today }: { today: DateKey }) {
   );
 }
 
+/** One goal over the week: days hit, and a bar for each day. */
+function WeekGoal({ id, today }: { id: string; today: DateKey }) {
+  const { data } = useStore();
+  const { days, hits } = trackerWeek(id, data, today);
+  return (
+    <Card className="p-5">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-[16px] font-semibold">{trackerInfo(id)!.name}</p>
+        <p className="num text-[15px] text-muted"><b className="font-semibold text-ink">{hits}</b> of 7 days</p>
+      </div>
+      <div className="mt-4 grid grid-cols-7 gap-2">
+        {days.map((d, i) => (
+          <div key={d.date} role="img" aria-label={`${formatShort(d.date)}: ${d.future ? 'not yet' : `${d.value} of ${d.goal} ${d.unit}`}`}>
+            <div className={`relative h-20 overflow-hidden rounded-[12px] ${d.future ? 'border border-dashed border-line' : 'bg-track'}`}>
+              <div className="absolute inset-x-0 bottom-0 rounded-[12px]" style={{ height: `${Math.min(1, d.value / d.goal) * 100}%`, background: d.hit ? 'var(--color-accent)' : 'var(--color-orange)', transition: 'height 600ms var(--ease-out-quint)' }} />
+              {d.hit && <Check size={16} strokeWidth={3.4} className="absolute bottom-2 left-1/2 -translate-x-1/2 text-accent-ink" />}
+            </div>
+            <span className={`mt-1.5 block text-center text-[12px] ${d.date === today ? 'font-bold' : 'font-medium text-muted'}`}>{DAY_LETTERS[i]}</span>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'green' | 'orange' }) {
   return (
     <Card className="px-3.5 py-3">
       <p className="text-[14px] font-medium text-muted">{label}</p>
-      <p className={`num mt-0.5 text-[26px] leading-tight font-bold ${tone === 'green' ? 'text-accent-text' : tone === 'orange' ? 'text-orange-text' : ''}`}>
+      <p className={`num mt-0.5 text-[26px] leading-tight font-bold max-[359px]:text-[20px] ${tone === 'green' ? 'text-accent-text' : tone === 'orange' ? 'text-orange-text' : ''}`}>
         {value}
       </p>
     </Card>

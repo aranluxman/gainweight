@@ -4,14 +4,16 @@ import {
   emptyDay,
   gainStats,
   isDayComplete,
-  isNotMoving,
+  bestStreak,
+  goalWeightAt,
+  twoWeekChange,
   requiredItems,
-  weeklyEggs,
 } from './logic';
 import { defaultSettings } from './seed';
 import type { DayLog, WeighIn } from './types';
 
-const settings = { ...defaultSettings(), startDate: '2026-11-01', startWeight: 128.6 };
+const settings = { ...defaultSettings(), startDate: '2026-11-01', startWeight: 128.6, goalWeight: 140, weeklyGoal: 0.5 };
+settings.checklist = { ...settings.checklist, snack: true, smoothie: true };
 const required = requiredItems(settings);
 
 const complete = (): DayLog => ({
@@ -59,29 +61,6 @@ describe('streak', () => {
   });
 });
 
-describe('weekly eggs', () => {
-  const withEggs = (eggs: number): DayLog => ({ ...emptyDay(), eggs });
-
-  it('sums Monday to Sunday of the week', () => {
-    // 2026-12-14 is a Monday, 2026-12-20 is a Sunday
-    const days = {
-      '2026-12-13': withEggs(9), // previous Sunday, excluded
-      '2026-12-14': withEggs(3),
-      '2026-12-15': withEggs(3),
-      '2026-12-19': withEggs(2),
-      '2026-12-20': withEggs(3),
-      '2026-12-21': withEggs(9), // next Monday, excluded
-    };
-    expect(weeklyEggs(days, '2026-12-19')).toBe(11);
-    expect(weeklyEggs(days, '2026-12-14')).toBe(11);
-    expect(weeklyEggs(days, '2026-12-20')).toBe(11);
-  });
-
-  it('is zero for an empty week', () => {
-    expect(weeklyEggs({}, '2026-12-19')).toBe(0);
-  });
-});
-
 describe('average gain per week', () => {
   const w = (date: string, weight: number): WeighIn => ({ id: date, date, weight });
 
@@ -110,27 +89,34 @@ describe('average gain per week', () => {
   });
 });
 
-describe('not moving in 2 weeks rule', () => {
+describe('best streak', () => {
+  it('finds the longest run even if it is over', () => {
+    const days = { '2026-12-01': complete(), '2026-12-02': complete(), '2026-12-03': complete(), '2026-12-05': complete() };
+    expect(bestStreak(days, required)).toBe(3);
+  });
+});
+
+describe('goal line', () => {
+  it('climbs by the weekly goal and stops at the goal weight', () => {
+    expect(goalWeightAt(settings, '2026-11-15')).toBe(129.6);
+    expect(goalWeightAt(settings, '2028-11-15')).toBe(140);
+  });
+  it('goes down when losing and stays flat when maintaining', () => {
+    const lose = { startWeight: 200, goalWeight: 180, weeklyGoal: -1, startDate: '2026-11-01' };
+    expect(goalWeightAt(lose, '2026-11-15')).toBe(198);
+    expect(goalWeightAt(lose, '2027-11-15')).toBe(180);
+    expect(goalWeightAt({ ...lose, weeklyGoal: 0 }, '2027-11-15')).toBe(200);
+  });
+});
+
+describe('change over 2 weeks', () => {
   const w = (date: string, weight: number): WeighIn => ({ id: date, date, weight });
-
-  it('is false without 2 weeks of data', () => {
-    expect(isNotMoving(settings, [])).toBe(false);
-    expect(isNotMoving(settings, [w('2026-11-08', 128.6)])).toBe(false);
+  it('needs 2 weeks of data', () => {
+    expect(twoWeekChange(settings, [])).toBeNull();
+    expect(twoWeekChange(settings, [w('2026-11-08', 128.6)])).toBeNull();
   });
-
-  it('fires when weight is flat over 2 weeks', () => {
-    expect(isNotMoving(settings, [w('2026-11-08', 129.4), w('2026-11-15', 129.6), w('2026-11-22', 129.4)])).toBe(true);
-  });
-
-  it('fires when weight dropped over 2 weeks', () => {
-    expect(isNotMoving(settings, [w('2026-11-15', 128.2)])).toBe(true);
-  });
-
-  it('stays quiet when weight went up', () => {
-    expect(isNotMoving(settings, [w('2026-11-08', 129.0), w('2026-11-15', 129.3), w('2026-11-22', 129.8)])).toBe(false);
-  });
-
-  it('compares against the start weight when that is the only older reading', () => {
-    expect(isNotMoving(settings, [w('2026-11-15', 129.1)])).toBe(false);
+  it('compares with the last reading at least 14 days older, start weight included', () => {
+    expect(twoWeekChange(settings, [w('2026-11-08', 129.0), w('2026-11-15', 129.3), w('2026-11-22', 129.8)])).toBe(0.8);
+    expect(twoWeekChange(settings, [w('2026-11-15', 128.2)])).toBe(-0.4);
   });
 });

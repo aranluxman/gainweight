@@ -3,31 +3,30 @@ import { TabBar, type Tab } from './components/TabBar';
 import { AddFoodSheet } from './components/AddFoodSheet';
 import { AddMenu } from './components/AddMenu';
 import { AiSheet, type AiInput } from './components/AiSheet';
-import { loadFoodDb } from './lib/foods';
+import { MealSheet } from './components/MealSheet';
 import { Home, useSelectedDay } from './pages/Home';
+import { Coach } from './pages/Coach';
 import { Meals, type MealsView } from './pages/Meals';
 import { Profile } from './pages/Profile';
 import { useToday } from './state/useToday';
 import { useTheme } from './state/useTheme';
-import { useWins } from './state/celebrate';
 import { useStore } from './state/store';
-import type { MealId } from './lib/types';
+import type { DateKey, MealId } from './lib/types';
 
 // Recharts is heavy, so the Progress page loads as its own chunk (still precached for offline).
 const Progress = lazy(() => import('./pages/Progress').then((m) => ({ default: m.Progress })));
 
 /** Old v1 links still land somewhere sensible. */
 const HASHES: Record<string, [Tab, MealsView?]> = {
-  meals: ['meals'], prep: ['meals', 'prep'], progress: ['progress'], profile: ['profile'],
+  meals: ['meals'], prep: ['meals', 'prep'], coach: ['coach'], progress: ['progress'], profile: ['profile'],
   food: ['home'], recipes: ['meals'], tips: ['profile'],
 };
 const fromHash = () => HASHES[window.location.hash.replace('#', '')] ?? (['home'] as [Tab]);
 
 export default function App() {
   const today = useToday();
-  const { data, fillVitamins } = useStore();
+  const { data } = useStore();
   useTheme(data.settings.theme);
-  useWins(today);
   const [tab, setTab] = useState<Tab>(() => fromHash()[0]);
   const [view, setView] = useState<MealsView>(() => fromHash()[1] ?? 'recipes');
   const [date, setDate] = useSelectedDay(today);
@@ -35,17 +34,14 @@ export default function App() {
   const [menu, setMenu] = useState<{ open: boolean; meal?: MealId }>({ open: false });
   const [ai, setAi] = useState<{ open: boolean; input: AiInput; meal?: MealId; n: number }>({ open: false, input: {}, n: 0 });
   const [typed, setTyped] = useState('');
-
-  // Food logged before vitamins were tracked gets them once, from the food list.
-  useEffect(() => {
-    if (!data.microsFilled) loadFoodDb().then(fillVitamins, () => {});
-  }, [data.microsFilled, fillVitamins]);
+  const [meal, setMeal] = useState<{ open: boolean; id: MealId; date: DateKey }>({ open: false, id: 'dinner', date: today });
 
   useEffect(() => {
     const onHash = () => {
       const [t, v] = fromHash();
       setTab(t);
       if (v) setView(v);
+      window.scrollTo({ top: 0 });
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -79,9 +75,10 @@ export default function App() {
       >
         <div key={tab} className="fade-up">
           {tab === 'home' && (
-            <Home today={today} date={date} onDate={setDate} onAdd={openMenu} typed={typed} onTyped={setTyped} onTell={() => openAi({ text: typed.trim() })} onGo={(to) => (to === 'prep' ? go('meals', 'prep') : go(to))} />
+            <Home today={today} date={date} onDate={setDate} onAdd={openMenu} onMeal={(id) => setMeal({ open: true, id, date })} typed={typed} onTyped={setTyped} onTell={() => openAi({ text: typed.trim() })} onGo={(to) => (to === 'prep' ? go('meals', 'prep') : go(to))} />
           )}
           {tab === 'meals' && <Meals today={today} view={view} onView={(v) => go('meals', v)} />}
+          {tab === 'coach' && <Coach today={today} onAdd={() => openMenu()} />}
           {tab === 'progress' && (
             <Suspense fallback={<div className="h-[60vh]" />}>
               <Progress today={today} />
@@ -91,6 +88,15 @@ export default function App() {
         </div>
       </main>
       <TabBar tab={tab} onChange={go} onAdd={() => openMenu()} />
+      <MealSheet
+        key={`${meal.date}-${meal.id}`}
+        open={meal.open}
+        date={meal.date}
+        today={today}
+        meal={meal.id}
+        onClose={() => setMeal((m) => ({ ...m, open: false }))}
+        onAdd={() => openMenu(meal.id)}
+      />
       <AddMenu open={menu.open} onClose={() => setMenu((m) => ({ ...m, open: false }))} onPhoto={(file) => openAi({ file }, menu.meal)} onLog={() => openAdd(menu.meal)} />
       <AddFoodSheet key={add.n} open={add.open} onClose={() => setAdd((a) => ({ ...a, open: false }))} date={addDate} today={today} meal={add.meal} />
       {ai.n > 0 && (

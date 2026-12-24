@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Check } from 'lucide-react';
-import { macroSplit, MICROS, microTotals, tidy } from '../lib/nutrients';
+import { macroSplit, MICROS, microTotals, sourcesText, tidy } from '../lib/nutrients';
 import { dayTotals } from '../lib/logic';
 import type { DayLog, Diet } from '../lib/types';
 import { Card, Num, Ring } from './ui';
@@ -12,22 +12,20 @@ const SLICES = [
 ] as const;
 
 /** Where the calories came from, then how full each vitamin is. */
-export function NutritionCard({ day, maxDiet }: { day: DayLog | undefined; maxDiet: Diet }) {
+export function NutritionCard({ day, maxDiet, goals }: { day: DayLog | undefined; maxDiet: Diet; goals: number[] }) {
   const [picked, setPicked] = useState<number | null>(null);
   const food = day?.food ?? [];
   const t = dayTotals(day);
   const split = macroSplit(t);
   const grams = [t.protein, t.carbs, t.fat];
   const { totals, unknown } = microTotals(food);
-  const pct = MICROS.map((m, i) => totals[i] / m.goal);
+  const pct = MICROS.map((_, i) => totals[i] / goals[i]);
   const hit = pct.filter((p) => p >= 1).length;
   const lowest = pct.indexOf(Math.min(...pct));
   // Until you tap one, explain the one you're lowest on.
   const empty = !food.length;
   const at = picked ?? lowest;
   const m = MICROS[at];
-  const places = m.from.filter(([, d]) => d <= maxDiet).map(([f]) => f).slice(0, 3);
-  const where = places.length > 1 ? `${places.slice(0, -1).join(', ')} or ${places.at(-1)}` : places[0];
 
   return (
     <Card className="p-5">
@@ -73,8 +71,8 @@ export function NutritionCard({ day, maxDiet }: { day: DayLog | undefined; maxDi
           'Log some food and watch these fill up.'
         ) : (
           <>
-            <b className="font-semibold text-ink">{m.name}: {tidy(totals[at]).toLocaleString('en-CA')} of {m.goal.toLocaleString('en-CA')} {m.unit}.</b>{' '}
-            {pct[at] >= 1 ? 'Full for today.' : `Get more from ${where}.`}
+            <b className="font-semibold text-ink">{m.name}: {tidy(totals[at]).toLocaleString('en-CA')} of {goals[at].toLocaleString('en-CA')} {m.unit}.</b>{' '}
+            {m.does}. {pct[at] >= 1 ? 'Full for today.' : `Get more from ${sourcesText(m.from, maxDiet)}.`}
           </>
         )}
       </p>

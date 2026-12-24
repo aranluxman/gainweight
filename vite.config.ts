@@ -10,11 +10,11 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'GainTrack',
         short_name: 'GainTrack',
-        description: 'Eat consistently, gain steadily. 4,500+ foods, easy recipes, meal prep and progress.',
+        description: 'Snap your food, see what it does for you. Calories, vitamins, recipes and an AI coach.',
         theme_color: '#e8e5e8',
         background_color: '#ffffff',
         display: 'standalone',
@@ -30,6 +30,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
         navigateFallback: '/index.html',
+        // The AI functions are never pages.
+        navigateFallbackDenylist: [/^\/api\//],
       },
     }),
   ],
