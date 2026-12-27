@@ -5,11 +5,12 @@ Live: **https://gainweight.pages.dev**
 **Snap. Track. Fuel.** AI-powered food and nutrition tracking: snap a photo of your food and see what it does for your body. A mobile-first PWA with accounts: everyone sees only their own data.
 
 - **Sign in:** email and password, or Google. New people answer a few questions (gender, age, height, weight, goal, diet, how they heard about us) and get a plan.
-- **Home:** calories and macros left, the goals you picked, 12 vitamins and minerals, daily boxes, day streak. Log by photo, by typing, or from 4,567 foods.
+- **Home:** calories and macros left, a calendar whose rings show how much of each day's calorie goal you ate, nutrition, 12 vitamins and minerals, the goals you picked, daily boxes, day streak. Log with up to 3 photos, by typing, or from 4,567 foods.
+- **Dishes:** nachos show up once, and open up into chips, cheese, guacamole and salsa.
 - **Meal details:** tap any meal for its photos, what it does for your body, how you'll likely feel, and a chat about it.
-- **Meals:** 61 recipes, plus your own from a photo or a YouTube link, and Sunday meal prep.
+- **Meals:** opens on Log, where you search for a food and add it to today's list. Next to it: 61 recipes, plus your own from a photo or a YouTube link, and Sunday meal prep.
 - **Coach:** your averages over the last days, and an AI report on what to eat more of, ease off, and why.
-- **Progress:** weigh-ins and a week view of the goals you choose.
+- **Progress:** 7 and 30 day trends for calories, macros, training, meals and every vitamin, a week view of the goals you choose, and weigh-ins.
 - **Profile:** photo, goals, diet days, theme, download or delete your data.
 
 Built with Vite, React, TypeScript, Tailwind CSS v4, Recharts, Supabase and Cloudflare Pages. Changes save on the phone first and sync to the account, so logging by hand works offline.
@@ -30,7 +31,7 @@ The tables, security rules and private photo storage are in `supabase/migrations
 
 ## Switch on the AI (photos and the text box)
 
-The app talks to four small Cloudflare functions in `functions/api`: `log` (photo or sentence to food), `meal` (chat), `recipe` (photo or video to recipe) and `coach` (diet report). They hold the OpenAI key, so it is never in the app or in this repo.
+The app talks to four small Cloudflare functions in `functions/api`: `log` (up to 3 photos or a sentence to food), `meal` (chat), `recipe` (photo or video to recipe) and `coach` (diet report). They hold the OpenAI key, so it is never in the app or in this repo.
 
 1. Make a key at https://platform.openai.com/api-keys. Under Limits, set a small monthly budget.
 2. In Cloudflare: Workers & Pages → `gainweight` → Settings → Variables and Secrets → Add. Type **Secret**, name `OPENAI_API_KEY`, value: the key.
@@ -105,6 +106,8 @@ src/
   lib/insight.ts    what a meal does and how you'll feel
   lib/review.ts     averages, gaps and too much of one food
   lib/trackers.ts   the goals people can follow
+  lib/trends.ts     any number day by day, for the charts on Progress
+  lib/dishes.ts     puts the parts of a dish back together
   lib/diet.ts       vegetarian and vegan days
   lib/cloud.ts      everything that talks to Supabase
   lib/storage.ts    the copy on the phone, and what changed since the last sync

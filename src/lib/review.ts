@@ -1,9 +1,10 @@
 /** Looks back over the days you logged and finds what's low, what's high and what keeps repeating. */
-import type { AppData, DateKey, Diet } from './types';
+import type { AppData, DateKey, Diet, FoodEntry } from './types';
 import { dayGoal, dayTotals, macroGoals } from './logic';
 import { macroSplit, MICROS, microGoals, microTotals, type Sources } from './nutrients';
 import { ageNow, GOAL_LABEL, safeGoal } from './plan';
 import { loggedDays } from './trackers';
+import { groupParts } from './dishes';
 
 export interface Finding {
   id: string;
@@ -86,9 +87,12 @@ export function reviewDiet(data: Pick<AppData, 'days' | 'settings'>, today: Date
     if (split[1] >= 65) high.push({ id: 'carbs', title: `${split[1]}% of your calories are carbs`, body: 'Between 45 and 65% works for most people. This much leaves less room for protein and healthy fat, so you get hungry sooner.' });
     if (split[2] >= 40) high.push({ id: 'fat', title: `${split[2]}% of your calories are fat`, body: 'Between 20 and 35% works for most people. Fried food, sauces and cheese add up fastest.' });
     for (const [id, name, words, swap] of REPEATS) {
-      const hits = food.filter((e) => words.test(e.name));
+      // The patty on a burger counts as burger. The chicken in a rice bowl doesn't count as rice.
+      const is = (e: FoodEntry) => words.test(id === 'sweet' || id === 'fast' ? `${e.dish ?? ''} ${e.name}` : e.name);
+      const hits = food.filter(is);
+      const times = days.reduce((c, k) => c + groupParts(data.days[k].food.filter(is)).length, 0);
       const share = t.calories ? hits.reduce((c, e) => c + e.calories, 0) / t.calories : 0;
-      if (hits.length >= days.length && share >= (id === 'sweet' || id === 'fast' ? 0.15 : 0.25)) high.push({ id, title: `A lot of ${name}`, body: `${Math.round(share * 100)}% of what you ate. ${swap}` });
+      if (times >= days.length && share >= (id === 'sweet' || id === 'fast' ? 0.15 : 0.25)) high.push({ id, title: `A lot of ${name}`, body: `${Math.round(share * 100)}% of what you ate. ${swap}` });
     }
   }
   return { days, calories: { average: t.calories / n, goal: goalCalories }, split, all, low, high, unknown };

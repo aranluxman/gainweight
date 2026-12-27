@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { dietOf, guessDiet, isVegDay, maxDiet } from './diet';
 import { nutritionFor, parseDb, searchFoods } from './foods';
-import { addEntry, emptyDay, macroGoals, recentFoods, removeEntry } from './logic';
+import { recentDishes } from './dishes';
+import { addEntry, emptyDay, macroGoals, removeEntry } from './logic';
 import { MICROS } from './nutrients';
 import { emptyPrep, inFridge, menuFor, PREP_MENUS, prepSunday, stockFridge } from './prep';
 import { defaultSettings, SEED_RECIPES } from './seed';
@@ -120,6 +121,6 @@ describe('logging food', () => {
   });
   it('lists recent foods newest first without repeats', () => {
     const days = { '2026-12-01': addEntry(emptyDay(), rice), '2026-12-02': addEntry(addEntry(emptyDay(), { ...rice, id: 'x' }), { ...rice, id: 'y', name: 'Milk' }) };
-    expect(recentFoods(days).map((f) => f.name)).toEqual(['Milk', 'Rice']);
+    expect(recentDishes(days).map((f) => f.name)).toEqual(['Milk', 'Rice']);
   });
 });

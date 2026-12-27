@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Avocado, CalendarClock, ChevronRight, ChefHat, Drumstick, Dumbbell, Flame, Moon, Plus, Quote, Salad, Wheat, X } from 'lucide-react';
+import { Avocado, CalendarClock, ChevronRight, ChefHat, Drumstick, Dumbbell, Flame, MessageCircle, Moon, Plus, Quote, Salad, Wheat, X } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { CHECKLIST, MEALS, QUOTES } from '../lib/seed';
@@ -13,19 +13,22 @@ import { WeekStrip } from '../components/WeekStrip';
 import { CheckRow } from '../components/CheckRow';
 import { MealIcon } from '../components/FoodIcon';
 import { SendBox } from '../components/AiSheet';
-import { NutritionCard } from '../components/NutritionCard';
+import { NutritionCard, VitaminsCard } from '../components/NutritionCard';
+import { DishRow } from '../components/DishRow';
 import { CustomizeGoals, GoalBars } from '../components/Goals';
-import { mealPhotos, Thumb } from '../components/MealSheet';
+import { mealPhotos } from '../components/MealSheet';
 import { Photo } from '../components/Photo';
-import { Card, IconTile, Logo, Num, ProfileLink, Ring, SectionTitle, VegTag } from '../components/ui';
+import { Card, Chip, Collapse, FoldTitle, IconTile, Logo, Num, ProfileLink, Ring, SecondaryButton, SectionTitle, VegTag } from '../components/ui';
+import { dishesOf } from '../lib/dishes';
+import { useFold } from '../state/useFold';
 
 interface Props {
   today: DateKey;
   date: DateKey;
   onDate: (d: DateKey) => void;
   onAdd: (meal?: MealId) => void;
-  /** Opens one meal in full. */
-  onMeal: (meal: MealId) => void;
+  /** Opens one meal in full, or right at its chat. */
+  onMeal: (meal: MealId, chat?: boolean) => void;
   /** The "what did you eat or do" box. */
   typed: string;
   onTyped: (v: string) => void;
@@ -49,7 +52,7 @@ export function Home({ today, date, onDate, onAdd, onMeal, typed, onTyped, onTel
 
   const sub = (c: (typeof CHECKLIST)[number]) => {
     const cals = day?.food.filter((f) => f.meal === c.id).reduce((n, f) => n + f.calories, 0) ?? 0;
-    return cals ? `${cals.toLocaleString('en-CA')} calories logged` : c.sub;
+    return cals ? `${Math.round(cals).toLocaleString('en-CA')} calories logged` : c.sub;
   };
 
   return (
@@ -79,15 +82,17 @@ export function Home({ today, date, onDate, onAdd, onMeal, typed, onTyped, onTel
         </Card>
       </form>
 
-      <div className="mt-6"><QuoteLine today={today} /></div>
       {isToday && <Nudge today={today} onGo={onGo} />}
+
+      <SectionTitle>{isToday ? 'Today’s nutrition' : 'Nutrition'}</SectionTitle>
+      <NutritionCard day={day} />
+      <div className="mt-3"><VitaminsCard key={date} day={day} maxDiet={maxDiet(s, date)} goals={microGoals(s)} /></div>
 
       <SectionTitle right={<TextLink onClick={() => setCustomize(true)}>Customize</TextLink>}>Your goals</SectionTitle>
       <GoalBars date={date} />
       <CustomizeGoals open={customize} onClose={() => setCustomize(false)} />
 
-      <SectionTitle>{isToday ? 'Today’s nutrition' : 'Nutrition'}</SectionTitle>
-      <NutritionCard key={date} day={day} maxDiet={maxDiet(s, date)} goals={microGoals(s)} />
+      <div className="mt-6"><QuoteLine today={today} /></div>
 
       <SectionTitle right={veg ? <VegTag label={`${dietWord(s)} ${fromKey(date).toLocaleDateString('en-CA', { weekday: 'long' })}`} /> : <span className="num text-[15px] text-muted">{done} of {items.length}</span>}>
         {isToday ? 'Today’s boxes' : formatLong(date)}
@@ -161,7 +166,7 @@ function Fuel({ date }: { date: DateKey }) {
   const macros: [string, number, number, string, typeof Wheat][] = [
     ['Protein', t.protein, g.protein, 'var(--color-protein)', Drumstick],
     ['Carbs', t.carbs, g.carbs, 'var(--color-carbs)', Wheat],
-    ['Fats', t.fat, g.fat, 'var(--color-fat)', Avocado],
+    ['Fat', t.fat, g.fat, 'var(--color-fat)', Avocado],
   ];
   const flip = () => setShowEaten((v) => !v);
   return (
@@ -180,7 +185,7 @@ function Fuel({ date }: { date: DateKey }) {
       </Card>
       <div className="mt-3 grid grid-cols-3 gap-3">
         {macros.map(([name, v, max, color, Icon]) => (
-          <Card key={name} className="p-3.5 pb-4">
+          <Card key={name} className="p-3.5 pb-4 max-[359px]:px-2">
             <p className="num text-[22px] font-bold tracking-[-0.03em]"><Num value={Math.round(showEaten ? v : Math.max(0, max - v))} />g</p>
             <p className="text-[13px] tracking-[-0.02em] whitespace-nowrap text-muted">{name} <b className="font-semibold text-ink">{showEaten ? 'eaten' : 'left'}</b></p>
             <div className="mt-3.5 grid place-items-center">
@@ -264,13 +269,15 @@ function Training({ date }: { date: DateKey }) {
 
 function Eaten({ date, isToday, onAdd, onMeal }: { date: DateKey; isToday: boolean; onAdd: Props['onAdd']; onMeal: Props['onMeal'] }) {
   const { data } = useStore();
+  const [open, toggle] = useFold('eaten', true);
   const day = data.days[date];
   const food = day?.food ?? [];
   const meals = MEALS.filter((m) => food.some((f) => f.meal === m.id) || day?.photos?.[m.id]?.length);
-  return (
-    <>
-      <SectionTitle right={food.length > 0 && <TextLink onClick={() => onAdd()}>Add</TextLink>}>{isToday ? 'Eaten today' : 'Eaten'}</SectionTitle>
-      {!meals.length && (
+  const title = isToday ? 'Eaten today' : 'Eaten';
+  if (!meals.length)
+    return (
+      <>
+        <SectionTitle>{title}</SectionTitle>
         <button onClick={() => onAdd()} className="press block w-full rounded-[26px] border border-line bg-soft px-6 pt-8 pb-7">
           <span aria-hidden className="relative mx-auto block h-[74px] w-[220px]">
             <span className="absolute inset-x-6 bottom-[-12px] h-10 rounded-[18px] border border-line bg-card" />
@@ -282,42 +289,63 @@ function Eaten({ date, isToday, onAdd, onMeal }: { date: DateKey; isToday: boole
           </span>
           <span className="mt-8 block text-[16px] text-muted">Tap + to add your first meal{isToday ? ' of the day' : ''}</span>
         </button>
-      )}
-      <div className="space-y-3">
-        {meals.map((m) => {
-          const list = food.filter((f) => f.meal === m.id);
-          const extra = mealPhotos(day, m.id).filter((p) => !list.some((f) => f.photo === p));
-          return (
-            <Card key={m.id} className="overflow-hidden">
-              <div className="flex items-center">
-                <button onClick={() => onMeal(m.id)} className="flex min-h-14 min-w-0 flex-1 items-center gap-1 pl-4 text-left active:bg-fill">
-                  <h3 className="text-[17px] font-semibold">{m.label}</h3>
-                  <ChevronRight size={17} className="text-faint" />
-                  <span className="num ml-auto text-[15px] text-muted">{list.reduce((n, f) => n + f.calories, 0).toLocaleString('en-CA')} cal</span>
-                </button>
-                <button onClick={() => onAdd(m.id)} aria-label={`Add to ${m.label}`} className="press mx-1 grid size-12 shrink-0 place-items-center rounded-full"><Plus size={20} /></button>
-              </div>
-              <button onClick={() => onMeal(m.id)} aria-label={`See ${m.label} in detail`} className="block w-full divide-y divide-line border-t border-line text-left active:bg-fill">
-                {list.map((f) => (
-                  <span key={f.id} className="flex min-h-[68px] items-center gap-3.5 px-4 py-2.5">
-                    <Thumb f={f} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[16px] leading-snug font-medium">{f.name}</span>
-                      <span className="num block text-[14px] text-muted">{Math.round(f.protein)} g protein{f.portion ? ` · ${f.portion}` : ''}</span>
-                    </span>
-                    <span className="num text-[16px] font-semibold">{f.calories}</span>
-                  </span>
-                ))}
+      </>
+    );
+  return (
+    <>
+      <FoldTitle open={open} onToggle={toggle} controls="eaten" right={open ? <TextLink onClick={() => onAdd()}>Add</TextLink> : <span className="num text-[15px] text-muted">{Math.round(dayTotals(day).calories).toLocaleString('en-CA')} cal</span>}>{title}</FoldTitle>
+      <Collapse open={open} id="eaten">
+        <div className="space-y-3 pb-3">
+          {meals.map((m) => {
+            const dishes = dishesOf(food.filter((f) => f.meal === m.id));
+            // Photos from a scan are on their dish, and all of them are in the meal itself.
+            const extra = dishes.some((d) => d.photo) ? [] : mealPhotos(day, m.id);
+            return (
+              <Card key={m.id} className="overflow-hidden">
+                <div className="flex items-center">
+                  <button onClick={() => onMeal(m.id)} aria-label={`See ${m.label} in detail`} className="flex min-h-14 min-w-0 flex-1 items-center gap-1 pl-4 text-left active:bg-fill">
+                    <h3 className="text-[17px] font-semibold">{m.label}</h3>
+                    <ChevronRight size={17} className="text-faint" />
+                    <span className="num ml-auto text-[15px] text-muted">{Math.round(dishes.reduce((n, d) => n + d.parts.reduce((c, f) => c + f.calories, 0), 0)).toLocaleString('en-CA')} cal</span>
+                  </button>
+                  <button onClick={() => onAdd(m.id)} aria-label={`Add to ${m.label}`} className="press mx-1 grid size-12 shrink-0 place-items-center rounded-full"><Plus size={20} /></button>
+                </div>
+                <ul className="divide-y divide-line border-t border-line">
+                  {dishes.map((d) => <DishRow key={d.key} dish={d} date={date} className="px-4" />)}
+                </ul>
                 {extra.length > 0 && (
-                  <span className="flex gap-2 px-4 py-3">
+                  <button onClick={() => onMeal(m.id)} aria-label={`See your ${m.label.toLowerCase()} photos`} className="flex w-full gap-2 border-t border-line px-4 py-3 active:bg-fill">
                     {extra.slice(0, 4).map((p) => <span key={p} className="block size-16 overflow-hidden rounded-[16px]"><Photo path={p} alt="" className="size-full" /></span>)}
-                  </span>
+                  </button>
                 )}
-              </button>
-            </Card>
-          );
-        })}
-      </div>
+              </Card>
+            );
+          })}
+        </div>
+      </Collapse>
+      <ChatAbout meals={meals.filter((m) => food.some((f) => f.meal === m.id))} onPick={(m) => onMeal(m, true)} />
+    </>
+  );
+}
+
+/** Straight into the chat on a meal. With several meals it asks which one. */
+function ChatAbout({ meals, onPick }: { meals: typeof MEALS; onPick: (m: MealId) => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!meals.length) return null;
+  const several = meals.length > 1;
+  return (
+    <>
+      <SecondaryButton className="w-full" expanded={several ? asking : undefined} onClick={() => (several ? setAsking(!asking) : onPick(meals[0].id))}>
+        <MessageCircle size={18} /> Chat about what you ate
+      </SecondaryButton>
+      {several && (
+        <Collapse open={asking}>
+          <p className="pt-4 pb-2.5 text-center text-[15px] text-muted">Which meal?</p>
+          <div className="flex flex-wrap justify-center gap-2 pb-1">
+            {meals.map((m) => <Chip key={m.id} active={false} onClick={() => { setAsking(false); onPick(m.id); }}>{m.short}</Chip>)}
+          </div>
+        </Collapse>
+      )}
     </>
   );
 }

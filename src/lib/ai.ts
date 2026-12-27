@@ -6,6 +6,8 @@ import { MICROS, tidy } from './nutrients';
 
 export interface AiFood {
   name: string;
+  /** What it's part of: "Nachos" for the guacamole on them */
+  dish?: string;
   portion: string;
   meal?: MealId;
   calories: number;
@@ -73,7 +75,10 @@ async function post(path: string, input: unknown, signal?: AbortSignal): Promise
   return json;
 }
 
-export const askAi = async (input: { text?: string; image?: string }, signal?: AbortSignal): Promise<AiResult> => cleanAi(await post('/api/log', input, signal));
+/** Photos in one scan. The server checks the same number. */
+export const MAX_PHOTOS = 3;
+
+export const askAi = async (input: { text?: string; images?: string[] }, signal?: AbortSignal): Promise<AiResult> => cleanAi(await post('/api/log', input, signal));
 
 export async function askMeal(input: { meal: string; text: string; history: { role: 'user' | 'assistant'; text: string }[] }, signal?: AbortSignal): Promise<{ reply: string; foods: AiFood[] }> {
   const r = await post('/api/meal', input, signal);
@@ -120,18 +125,25 @@ export function youtubeId(link: string): string | null {
 
 const n = (v: unknown, max: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : 0);
 const r1 = (v: number) => Math.round(v * 10) / 10;
+/** A short name with a capital. */
+const label = (v: unknown) => {
+  const s = String(v ?? '').trim().slice(0, 60);
+  return s && s[0].toUpperCase() + s.slice(1);
+};
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
 /** Never trust an AI's numbers blindly: wrong types become 0 and wild values get capped. */
 export function cleanAi(raw: unknown): AiResult {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const foods = list(o.foods).slice(0, 25).flatMap((f): AiFood[] => {
-    const name = String(f.name ?? '').trim().slice(0, 60);
+    const name = label(f.name);
     if (!name) return [];
+    const dish = label(f.dish);
     const micros = (f.micros && typeof f.micros === 'object' ? f.micros : {}) as Record<string, unknown>;
     const eggs = Math.round(n(f.eggs, 12));
     return [{
-      name: name[0].toUpperCase() + name.slice(1),
+      name,
+      ...(dish ? { dish } : {}),
       portion: String(f.portion ?? '').trim().slice(0, 40),
       meal: MEALS.find((m) => m.id === f.meal)?.id,
       calories: Math.round(n(f.calories, 4000)),

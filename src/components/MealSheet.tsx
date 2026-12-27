@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ChevronDown, ImagePlus, LoaderCircle, Plus, Trash2 } from 'lucide-react';
+import { ImagePlus, LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { MEALS } from '../lib/seed';
@@ -7,14 +7,15 @@ import { dayTotals } from '../lib/logic';
 import { maxDiet } from '../lib/diet';
 import { formatLong } from '../lib/dates';
 import { mealInsight, type Effect } from '../lib/insight';
-import { MICROS, microGoals, tidy } from '../lib/nutrients';
+import { dishesOf } from '../lib/dishes';
+import { tidy } from '../lib/nutrients';
 import { aiError, askMeal, codeOf, shrinkPhoto, type AiFood } from '../lib/ai';
 import { loadChat, saveChat, type ChatMessage } from '../lib/cloud';
 import { uid } from '../lib/id';
 import type { DateKey, DayLog, FoodEntry, MealId } from '../lib/types';
 import { SendBox } from './AiSheet';
 import { Macros } from './AddFoodSheet';
-import { MealIcon } from './FoodIcon';
+import { DishRow } from './DishRow';
 import { Photo, usePicker } from './Photo';
 import { Sheet } from './Sheet';
 import { PrimaryButton, SecondaryButton } from './ui';
@@ -33,13 +34,15 @@ interface Props {
   date: DateKey;
   today: DateKey;
   meal: MealId;
+  /** Opens straight at the chat. */
+  chatFirst?: boolean;
   onClose: () => void;
   onAdd: () => void;
 }
 
 /** One meal in full: photos, what was in it, what it does for you, and a chat about it. */
-export function MealSheet({ open, date, today, meal, onClose, onAdd }: Props) {
-  const { data, user, addFood, addPhoto, addMealPhoto, removeMealPhoto, removeFood } = useStore();
+export function MealSheet({ open, date, today, meal, chatFirst, onClose, onAdd }: Props) {
+  const { data, user, addFood, addPhoto, addMealPhoto, removeMealPhoto } = useStore();
   const toast = useToast();
   const day = data.days[date];
   const food = (day?.food ?? []).filter((f) => f.meal === meal);
@@ -52,7 +55,18 @@ export function MealSheet({ open, date, today, meal, onClose, onAdd }: Props) {
   const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState<{ code: string; text: string } | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const ask = useRef<HTMLHeadingElement>(null);
   const call = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!open || !chatFirst) return;
+    // The sheet puts its content on the page a moment after it opens.
+    const t = window.setTimeout(() => {
+      const box = ask.current?.closest('[data-scroll]');
+      if (box) box.scrollTop += ask.current!.getBoundingClientRect().top - box.getBoundingClientRect().top - 8;
+    }, 60);
+    return () => window.clearTimeout(t);
+  }, [open, chatFirst]);
 
   useEffect(() => {
     if (!open) return;
@@ -147,16 +161,7 @@ export function MealSheet({ open, date, today, meal, onClose, onAdd }: Props) {
           <Macros n={dayTotals({ checks: {}, food })} />
           <h3 className="mt-7 text-[19px] font-bold tracking-[-0.02em]">What you ate</h3>
           <ul className="mt-1 divide-y divide-line">
-            {food.map((f) => (
-              <FoodRow
-                key={f.id}
-                f={f}
-                onRemove={() => {
-                  const undo = removeFood(date, f.id);
-                  toast({ message: `${f.name} removed`, action: { label: 'Undo', onClick: undo } });
-                }}
-              />
-            ))}
+            {dishesOf(food).map((d) => <DishRow key={d.key} dish={d} date={date} />)}
           </ul>
         </>
       ) : (
@@ -190,7 +195,7 @@ export function MealSheet({ open, date, today, meal, onClose, onAdd }: Props) {
         </>
       )}
 
-      <h3 className="mt-8 text-[19px] font-bold tracking-[-0.02em]">Ask about this meal</h3>
+      <h3 ref={ask} className="mt-8 text-[19px] font-bold tracking-[-0.02em]">Ask about this meal</h3>
       <div className="mt-3 space-y-3" aria-live="polite">
         {!chat.length && !waiting && (
           <div className="space-y-2">
@@ -241,46 +246,12 @@ function EffectRow({ e }: { e: Effect }) {
   );
 }
 
-function FoodRow({ f, onRemove }: { f: FoodEntry; onRemove: () => void }) {
-  const { data } = useStore();
-  const [open, setOpen] = useState(false);
-  const goals = microGoals(data.settings);
-  const best = (f.micros ?? []).map((v, i) => ({ m: MICROS[i], v, pct: v / goals[i] })).filter((x) => x.pct >= 0.05).sort((a, b) => b.pct - a.pct).slice(0, 4);
-  return (
-    <li>
-      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-[68px] w-full items-center gap-3.5 py-2.5 text-left active:opacity-60">
-        <Thumb f={f} />
-        <span className="min-w-0 flex-1">
-          <span className="block text-[16px] leading-snug font-semibold">{f.name}</span>
-          <span className="num mt-0.5 block text-[14px] text-muted">{f.portion ? `${f.portion} · ` : ''}{Math.round(f.protein)} g protein</span>
-        </span>
-        <span className="num text-[16px] font-semibold">{f.calories}</span>
-        <ChevronDown size={18} className={`shrink-0 text-faint transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <div className="fade-up pb-4">
-          <Macros n={f} />
-          <p className="num mt-3 text-[14px] leading-relaxed text-muted">
-            {best.length ? <>Best for: {best.map((x) => `${x.m.name} ${tidy(x.v)} ${x.m.unit} (${Math.round(x.pct * 100)}% of your day)`).join(', ')}.</> : f.micros ? 'Not much of any vitamin or mineral in this one.' : 'No vitamin numbers for this food.'}
-          </p>
-          <button onClick={onRemove} className="press mt-1 -ml-1 flex h-11 items-center gap-2 px-1 text-[15px] font-semibold text-danger"><Trash2 size={17} /> Remove</button>
-        </div>
-      )}
-    </li>
-  );
-}
-
-export function Thumb({ f, size = 48 }: { f: FoodEntry; size?: number }) {
-  const icon = <MealIcon meal={f.meal} size={size} />;
-  return f.photo ? <span className="block shrink-0 overflow-hidden" style={{ width: size, height: size, borderRadius: size * 0.3 }}><Photo path={f.photo} alt="" className="size-full" fallback={icon} /></span> : icon;
-}
-
 /** The meal in text, for the AI. */
 function describeMeal(label: string, food: FoodEntry[]): string {
   if (!food.length) return `${label}: nothing logged yet.`;
   const t = dayTotals({ checks: {}, food });
   return [
     `${label}, about ${t.calories} kcal in total (protein ${Math.round(t.protein)} g, carbs ${Math.round(t.carbs)} g, fat ${Math.round(t.fat)} g).`,
-    ...food.map((f) => `- ${f.name}${f.portion ? `, ${f.portion}` : ''}: ${f.calories} kcal, ${Math.round(f.protein)} g protein${f.micros ? `, ${tidy(f.micros[0])} g fibre` : ''}`),
+    ...food.map((f) => `- ${f.name}${f.dish && f.dish !== f.name ? ` (part of: ${f.dish})` : ''}${f.portion ? `, ${f.portion}` : ''}: ${f.calories} kcal, ${Math.round(f.protein)} g protein${f.micros ? `, ${tidy(f.micros[0])} g fibre` : ''}`),
   ].join('\n').slice(0, 2400);
 }

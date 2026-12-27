@@ -1,21 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Dumbbell, LoaderCircle, Search, TriangleAlert, X } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+import { ArrowUp, Camera, Dumbbell, Images, LoaderCircle, Search, TriangleAlert, X } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { MEALS, mealForHour } from '../lib/seed';
-import { aiError, askAi, codeOf, shrinkPhoto, type AiActivity, type AiFood } from '../lib/ai';
+import { aiError, askAi, codeOf, MAX_PHOTOS, shrinkPhoto, type AiActivity, type AiFood } from '../lib/ai';
 import { caloriesBurned, weightSeries } from '../lib/logic';
+import { groupParts } from '../lib/dishes';
 import { tidy } from '../lib/nutrients';
 import { formatShort } from '../lib/dates';
 import type { DateKey, FoodEntry, MealId } from '../lib/types';
 import { MealIcon } from './FoodIcon';
 import { Sheet } from './Sheet';
 import { Stepper } from './AddFoodSheet';
-import { Chip, IconTile, PrimaryButton, SecondaryButton } from './ui';
+import { Chevron, Chip, Collapse, IconTile, PrimaryButton, SecondaryButton } from './ui';
 
 export interface AiInput {
   text?: string;
-  file?: File;
+  files?: File[];
 }
 interface Props {
   open: boolean;
@@ -30,21 +31,23 @@ interface Props {
 }
 
 type Food = AiFood & { key: number; qty: number };
-type Stage = { at: 'working' } | { at: 'error'; code: string } | { at: 'review' };
+type Stage = { at: 'photos' } | { at: 'working' } | { at: 'error'; code: string } | { at: 'review' };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
-/** Photo or sentence in, list to check out, then one tap adds it all. */
+/** Photos or a sentence in, list to check out, then one tap adds it all. */
 export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, onDone, onLogFood }: Props) {
-  const { data, addFood, addActivity, addPhoto } = useStore();
+  const { data, addFood, addActivity, addPhoto, addMealPhoto, removeMealPhoto } = useStore();
   const toast = useToast();
-  const [stage, setStage] = useState<Stage>({ at: 'working' });
-  const [photo, setPhoto] = useState<string>();
+  const [stage, setStage] = useState<Stage>({ at: input.files ? 'photos' : 'working' });
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [loading, setLoading] = useState(false);
   const [foods, setFoods] = useState<Food[]>([]);
   const [moves, setMoves] = useState<(AiActivity & { key: number })[]>([]);
   const [meal, setMeal] = useState<MealId>(presetMeal ?? mealForHour(new Date().getHours()));
   const [fix, setFix] = useState('');
-  const image = useRef<string | undefined>(undefined);
+  const camera = useRef<HTMLInputElement>(null);
+  const library = useRef<HTMLInputElement>(null);
   const call = useRef<AbortController | null>(null);
 
   const chips = useRef<HTMLDivElement>(null);
@@ -59,13 +62,8 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
     const me = (call.current = new AbortController());
     setStage({ at: 'working' });
     try {
-      if (input.file && !image.current) {
-        image.current = await shrinkPhoto(input.file);
-        if (me.signal.aborted) return;
-        setPhoto(image.current);
-      }
       const text = [input.text, correction && `Correction: ${correction}`].filter(Boolean).join('\n');
-      const res = await askAi({ image: image.current, text }, me.signal);
+      const res = await askAi({ images: photos, text }, me.signal);
       if (me.signal.aborted) return;
       setFoods(res.foods.map((f, key) => ({ ...f, key, qty: 1 })));
       setMoves(res.activities.map((a, key) => ({ ...a, key })));
@@ -78,8 +76,30 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
       setStage({ at: 'error', code: codeOf(err) });
     }
   };
+  /** Shrinks new photos and puts them next to the ones already there. */
+  const take = async (files: File[]) => {
+    const room = MAX_PHOTOS - photos.length;
+    setLoading(true);
+    const done = await Promise.all(files.slice(0, room).map((f) => shrinkPhoto(f).catch(() => null)));
+    const good = done.filter((p) => p !== null);
+    setPhotos((l) => [...new Set([...l, ...good])].slice(0, MAX_PHOTOS));
+    setLoading(false);
+    if (good.length < done.length) toast({ message: aiError('photo').join('. ') });
+    else if (files.length > room) toast({ message: `Only ${MAX_PHOTOS} photos fit in one scan` });
+  };
+  const pick = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = ''; // so the same photo can be picked twice
+    if (files.length) void take(files);
+  };
+  const taken = useRef(false);
   useEffect(() => {
     if (!open) return;
+    if (input.files) {
+      if (!taken.current) void take(input.files);
+      taken.current = true;
+      return () => call.current?.abort();
+    }
     void run();
     return () => call.current?.abort();
     // One request per opening: App gives every new photo or sentence its own sheet.
@@ -94,11 +114,15 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
   const several = new Set(foods.map((f) => f.meal).filter(Boolean)).size > 1;
 
   const add = () => {
-    const saved = image.current && foods.length ? addPhoto('meals', image.current) : undefined;
+    const [saved, ...others] = foods.length ? photos.map((p) => addPhoto('meals', p)) : [];
+    // The first photo goes on the food itself. The others belong to the meal, next to it.
+    const home = several ? (foods[0].meal ?? meal) : meal;
+    others.forEach((p) => addMealPhoto(date, home, p));
     const undos = [
-      ...foods.map(({ key: _k, qty: q, meal: own, ...f }) => {
+      ...foods.map(({ key: _k, qty: q, meal: own, dish, ...f }) => {
         const entry: Omit<FoodEntry, 'id'> = {
           name: f.name,
+          ...(dish && (saved || dish !== f.name) ? { dish } : {}),
           meal: several ? (own ?? meal) : meal,
           portion: [q === 1 ? '' : `${q} ×`, f.portion].filter(Boolean).join(' ') || undefined,
           calories: Math.round(f.calories * q),
@@ -116,13 +140,32 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
     const burnt = moves.reduce((n, a) => n + burn(a), 0);
     toast({
       message: [foods.length && `${eaten.toLocaleString('en-CA')} cal added`, moves.length && `goal up ${burnt}`].filter(Boolean).join(', '),
-      action: { label: 'Undo', onClick: () => undos.reverse().forEach((u) => u()) },
+      action: { label: 'Undo', onClick: () => [...undos.reverse(), ...others.map((p) => () => removeMealPhoto(date, home, p))].forEach((u) => u()) },
       duration: 5000,
     });
     onDone();
   };
 
-  const title = stage.at === 'review' ? 'Check it' : stage.at === 'error' ? 'Hmm' : 'Working it out';
+  const one = (f: Food, name: string, part = false) => (
+    <li key={f.key} className={part ? 'py-3' : 'py-4'}>
+      <div className="flex items-start gap-3">
+        {!part && <MealIcon meal={several ? (f.meal ?? meal) : meal} />}
+        <div className="min-w-0 flex-1">
+          <p className={`leading-snug font-semibold ${part ? 'text-[15px]' : 'text-[16px]'}`}>{name}</p>
+          <p className="num mt-0.5 text-[14px] text-muted">
+            {[f.portion, `${Math.round(f.protein * f.qty)} g protein`, !part && several && MEALS.find((m) => m.id === (f.meal ?? meal))!.short].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+        <button onClick={() => setFoods((l) => l.filter((x) => x.key !== f.key))} aria-label={`Remove ${name}`} className="press -mt-1.5 -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-faint"><X size={18} /></button>
+      </div>
+      <div className={`mt-2 flex items-center justify-between ${part ? '' : 'pl-14'}`}>
+        <p className="num text-[17px] font-semibold">{Math.round(f.calories * f.qty)} cal</p>
+        <Stepper value={f.qty} label={name} onStep={(d) => setFoods((l) => l.map((x) => (x.key === f.key ? { ...x, qty: Math.min(10, Math.max(0.5, x.qty + d * 0.5)) } : x)))} />
+      </div>
+    </li>
+  );
+
+  const title = stage.at === 'photos' ? (photos.length > 1 ? 'Your photos' : 'Your photo') : stage.at === 'review' ? 'Check it' : stage.at === 'error' ? 'Hmm' : 'Working it out';
   return (
     <Sheet
       open={open}
@@ -134,16 +177,47 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
           <PrimaryButton onClick={add}>
             {foods.length ? `Add ${eaten.toLocaleString('en-CA')} calories` : `Add ${moves.length === 1 ? 'workout' : 'workouts'}`}
           </PrimaryButton>
+        ) : stage.at === 'photos' ? (
+          <PrimaryButton onClick={() => void run()} disabled={loading || !photos.length}>{photos.length > 1 ? `Scan ${photos.length} photos` : 'Scan photo'}</PrimaryButton>
         ) : undefined
       }
     >
-      {photo && <img src={photo} alt="Your food" className={`w-full rounded-[24px] object-cover ${stage.at === 'review' ? 'h-40' : 'h-64'}`} />}
-      {input.text && !photo && <p className="rounded-[20px] bg-soft px-4 py-3 text-[16px] leading-snug">{input.text}</p>}
+      {(photos.length > 0 || loading) && (
+        <div className={`flex gap-2 ${stage.at === 'review' ? 'h-40' : 'h-64'}`}>
+          {photos.map((p, i) => (
+            <figure key={p} className="relative min-w-0 flex-1 overflow-hidden rounded-[24px]">
+              <img src={p} alt={photos.length > 1 ? `Your food, photo ${i + 1}` : 'Your food'} className="size-full object-cover" />
+              {stage.at === 'photos' && (
+                <button onClick={() => setPhotos((l) => l.filter((x) => x !== p))} aria-label={`Remove photo ${i + 1}`} className="press absolute top-2 right-2 grid size-11 place-items-center rounded-full bg-black/55 text-white"><X size={18} /></button>
+              )}
+            </figure>
+          ))}
+          {loading && <span role="status" aria-label="Opening your photos" className="grid min-w-0 flex-1 animate-pulse place-items-center rounded-[24px] bg-track" />}
+        </div>
+      )}
+      {stage.at === 'photos' && (
+        <div className="mt-4">
+          <input ref={camera} data-testid="more-camera" type="file" accept="image/*" capture="environment" hidden onChange={pick} />
+          <input ref={library} data-testid="more-library" type="file" accept="image/*" multiple hidden onChange={pick} />
+          {photos.length < MAX_PHOTOS ? (
+            <>
+              <p className="mb-4 text-[15px] leading-relaxed text-muted">{photos.length ? 'Another angle, the label or the inside of a sandwich helps the AI get it right.' : 'Add a photo of what you ate.'} Up to {MAX_PHOTOS} photos.</p>
+              <div className="grid grid-cols-2 gap-2.5">
+                <SecondaryButton onClick={() => camera.current?.click()}><Camera size={18} /> {photos.length ? 'Take another' : 'Take a photo'}</SecondaryButton>
+                <SecondaryButton onClick={() => library.current?.click()}><Images size={18} /> From library</SecondaryButton>
+              </div>
+            </>
+          ) : (
+            <p className="text-center text-[15px] text-muted">That’s the most one scan can take.</p>
+          )}
+        </div>
+      )}
+      {input.text && <p className="rounded-[20px] bg-soft px-4 py-3 text-[16px] leading-snug">{input.text}</p>}
 
       {stage.at === 'working' && (
         <div className="py-12 text-center" role="status">
           <LoaderCircle size={34} className="mx-auto animate-spin text-orange" />
-          <p className="mt-4 text-[17px] font-semibold">{input.file ? 'Looking at your food' : 'Reading what you wrote'}</p>
+          <p className="mt-4 text-[17px] font-semibold">{photos.length ? 'Looking at your food' : 'Reading what you wrote'}</p>
           <p className="mt-1 text-[15px] text-muted">Usually a few seconds.</p>
         </div>
       )}
@@ -167,24 +241,15 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
             </div>
           )}
           <ul className="mt-2 divide-y divide-line">
-            {foods.map((f) => (
-              <li key={f.key} className="py-4">
-                <div className="flex items-start gap-3">
-                  <MealIcon meal={several ? (f.meal ?? meal) : meal} />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[16px] leading-snug font-semibold">{f.name}</p>
-                    <p className="num mt-0.5 text-[14px] text-muted">
-                      {[f.portion, `${Math.round(f.protein * f.qty)} g protein`, several && MEALS.find((m) => m.id === (f.meal ?? meal))!.short].filter(Boolean).join(' · ')}
-                    </p>
-                  </div>
-                  <button onClick={() => setFoods((l) => l.filter((x) => x.key !== f.key))} aria-label={`Remove ${f.name}`} className="press -mt-1.5 -mr-2 grid size-11 place-items-center rounded-full text-faint"><X size={18} /></button>
-                </div>
-                <div className="mt-2 flex items-center justify-between pl-14">
-                  <p className="num text-[17px] font-semibold">{Math.round(f.calories * f.qty)} cal</p>
-                  <Stepper value={f.qty} label={f.name} onStep={(d) => setFoods((l) => l.map((x) => (x.key === f.key ? { ...x, qty: Math.min(10, Math.max(0.5, x.qty + d * 0.5)) } : x)))} />
-                </div>
-              </li>
-            ))}
+            {MEALS.flatMap((m) => groupParts(foods.filter((f) => (several ? (f.meal ?? meal) : meal) === m.id)).map((g) => ({ ...g, key: `${m.id} ${g.key}`, at: m.id }))).map((g) =>
+              g.parts.length === 1 ? (
+                <Fragment key={g.key}>{one(g.parts[0], g.name)}</Fragment>
+              ) : (
+                <Whole key={g.key} name={g.name} parts={g.parts} meal={g.at} onRemove={() => setFoods((l) => l.filter((x) => !g.parts.some((p) => p.key === x.key)))}>
+                  {g.parts.map((f) => one(f, f.name, true))}
+                </Whole>
+              ),
+            )}
             {moves.map((a) => (
               <li key={a.key} className="flex items-center gap-3 py-4">
                 <IconTile color="#3f9d6b" size={44}><Dumbbell size={21} /></IconTile>
@@ -203,6 +268,28 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
         </div>
       )}
     </Sheet>
+  );
+}
+
+/** A dish with several parts: one row, and its parts underneath when you tap it. */
+function Whole({ name, parts, meal, onRemove, children }: { name: string; parts: Food[]; meal: MealId; onRemove: () => void; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li>
+      <div className="flex items-center">
+        <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex min-h-[76px] min-w-0 flex-1 items-center gap-3 py-3 text-left active:opacity-60">
+          <MealIcon meal={meal} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] leading-snug font-semibold">{name}</span>
+            <span className="num mt-0.5 block text-[14px] text-muted">{parts.length} items · {Math.round(parts.reduce((n, f) => n + f.protein * f.qty, 0))} g protein</span>
+          </span>
+          <span className="num text-[17px] font-semibold">{parts.reduce((n, f) => n + Math.round(f.calories * f.qty), 0).toLocaleString('en-CA')} cal</span>
+          <Chevron open={open} />
+        </button>
+        <button onClick={onRemove} aria-label={`Remove ${name}`} className="press -mr-2 grid size-11 shrink-0 place-items-center rounded-full text-faint"><X size={18} /></button>
+      </div>
+      <Collapse open={open}><ul className="mb-4 divide-y divide-line rounded-[20px] bg-soft px-4">{children}</ul></Collapse>
+    </li>
   );
 }
 
