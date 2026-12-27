@@ -18,8 +18,8 @@ const Progress = lazy(() => import('./pages/Progress').then((m) => ({ default: m
 
 /** Old v1 links still land somewhere sensible. */
 const HASHES: Record<string, [Tab, MealsView?]> = {
-  meals: ['meals'], prep: ['meals', 'prep'], coach: ['coach'], progress: ['progress'], profile: ['profile'],
-  food: ['home'], recipes: ['meals'], tips: ['profile'],
+  meals: ['meals', 'log'], recipes: ['meals', 'recipes'], prep: ['meals', 'prep'], coach: ['coach'], progress: ['progress'], profile: ['profile'],
+  food: ['home'], tips: ['profile'],
 };
 const fromHash = () => HASHES[window.location.hash.replace('#', '')] ?? (['home'] as [Tab]);
 
@@ -28,13 +28,13 @@ export default function App() {
   const { data } = useStore();
   useTheme(data.settings.theme);
   const [tab, setTab] = useState<Tab>(() => fromHash()[0]);
-  const [view, setView] = useState<MealsView>(() => fromHash()[1] ?? 'recipes');
+  const [view, setView] = useState<MealsView>(() => fromHash()[1] ?? 'log');
   const [date, setDate] = useSelectedDay(today);
   const [add, setAdd] = useState<{ open: boolean; meal?: MealId; n: number }>({ open: false, n: 0 });
   const [menu, setMenu] = useState<{ open: boolean; meal?: MealId }>({ open: false });
   const [ai, setAi] = useState<{ open: boolean; input: AiInput; meal?: MealId; n: number }>({ open: false, input: {}, n: 0 });
   const [typed, setTyped] = useState('');
-  const [meal, setMeal] = useState<{ open: boolean; id: MealId; date: DateKey }>({ open: false, id: 'dinner', date: today });
+  const [meal, setMeal] = useState<{ open: boolean; id: MealId; date: DateKey; chat?: boolean }>({ open: false, id: 'dinner', date: today });
 
   useEffect(() => {
     const onHash = () => {
@@ -49,8 +49,9 @@ export default function App() {
 
   const go = useCallback((t: Tab, v?: MealsView) => {
     setTab(t);
-    if (v) setView(v);
-    history.replaceState(null, '', t === 'home' ? window.location.pathname : `#${v === 'prep' ? 'prep' : t}`);
+    // The Meals tab always starts at Log.
+    if (t === 'meals') setView(v ?? 'log');
+    history.replaceState(null, '', t === 'home' ? window.location.pathname : `#${v && v !== 'log' ? v : t}`);
     window.scrollTo({ top: 0 });
   }, []);
   const openAdd = (meal?: MealId) => {
@@ -75,7 +76,7 @@ export default function App() {
       >
         <div key={tab} className="fade-up">
           {tab === 'home' && (
-            <Home today={today} date={date} onDate={setDate} onAdd={openMenu} onMeal={(id) => setMeal({ open: true, id, date })} typed={typed} onTyped={setTyped} onTell={() => openAi({ text: typed.trim() })} onGo={(to) => (to === 'prep' ? go('meals', 'prep') : go(to))} />
+            <Home today={today} date={date} onDate={setDate} onAdd={openMenu} onMeal={(id, chat) => setMeal({ open: true, id, date, chat })} typed={typed} onTyped={setTyped} onTell={() => openAi({ text: typed.trim() })} onGo={(to) => (to === 'prep' ? go('meals', 'prep') : go(to))} />
           )}
           {tab === 'meals' && <Meals today={today} view={view} onView={(v) => go('meals', v)} />}
           {tab === 'coach' && <Coach today={today} onAdd={() => openMenu()} />}
@@ -94,10 +95,11 @@ export default function App() {
         date={meal.date}
         today={today}
         meal={meal.id}
+        chatFirst={meal.chat}
         onClose={() => setMeal((m) => ({ ...m, open: false }))}
         onAdd={() => openMenu(meal.id)}
       />
-      <AddMenu open={menu.open} onClose={() => setMenu((m) => ({ ...m, open: false }))} onPhoto={(file) => openAi({ file }, menu.meal)} onLog={() => openAdd(menu.meal)} />
+      <AddMenu open={menu.open} onClose={() => setMenu((m) => ({ ...m, open: false }))} onPhotos={(files) => openAi({ files }, menu.meal)} onLog={() => openAdd(menu.meal)} />
       <AddFoodSheet key={add.n} open={add.open} onClose={() => setAdd((a) => ({ ...a, open: false }))} date={addDate} today={today} meal={add.meal} />
       {ai.n > 0 && (
         <AiSheet

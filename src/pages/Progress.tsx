@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarClock, Check, Scale, SlidersHorizontal, TrendingDown, X } from 'lucide-react';
+import { CalendarClock, Check, ChevronRight, Scale, SlidersHorizontal, TrendingDown, X } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
@@ -7,6 +7,7 @@ import { bestStreak, computeStreak, consistencyGrid, daysSinceWeighIn, gainStats
 import { ageNow, GOAL_LABEL, safeGoal } from '../lib/plan';
 import { trackerInfo, trackerWeek, weightNote, weightProgress } from '../lib/trackers';
 import { CustomizeGoals } from '../components/Goals';
+import { Trends } from '../components/Trends';
 import { addDays, daysBetween, formatShort } from '../lib/dates';
 import type { DateKey } from '../lib/types';
 import { Bar, Card, Field, IconTile, PageHeader, PrimaryButton, ProfileLink, SecondaryButton, SectionTitle, inputClass } from '../components/ui';
@@ -19,6 +20,7 @@ export function Progress({ today }: { today: DateKey }) {
   const toast = useToast();
   const { settings, weighIns } = data;
   const [sheet, setSheet] = useState(false);
+  const [allWeighIns, setAllWeighIns] = useState(false);
   const [customize, setCustomize] = useState(false);
   const [date, setDate] = useState(today);
   const [weight, setWeight] = useState('');
@@ -84,19 +86,30 @@ export function Progress({ today }: { today: DateKey }) {
       <PageHeader title="Progress" right={<ProfileLink />} />
 
       {sinceWeighIn >= 7 && !weighedToday && (
-        <Card className="mb-3 flex items-center gap-3.5 p-4">
+        <button onClick={openSheet} className="card press mb-4 flex w-full items-center gap-3.5 p-4 text-left">
           <IconTile color="#6593dd" size={44}>
             <CalendarClock size={21} />
           </IconTile>
-          <div className="min-w-0 flex-1">
-            <p className="text-[16px] font-semibold">Time for a weigh-in</p>
-            <p className="text-[14px] text-muted">
+          <span className="min-w-0 flex-1">
+            <span className="block text-[16px] font-semibold">Time for a weigh-in</span>
+            <span className="block text-[14px] text-muted">
               {weighIns.length ? `Last one was ${sinceWeighIn} days ago.` : 'Log your first one.'} Before eating, same as always.
-            </p>
-          </div>
-        </Card>
+            </span>
+          </span>
+          <ChevronRight size={18} className="shrink-0 text-faint" />
+        </button>
       )}
 
+      <Trends today={today} />
+
+      <SectionTitle right={<span className="text-[15px] text-muted">This week</span>}>Your goals</SectionTitle>
+      <div className="space-y-3">
+        {settings.trackers.filter((id) => id !== 'weight' && trackerInfo(id)).map((id) => <WeekGoal key={id} id={id} today={today} />)}
+      </div>
+      <SecondaryButton className="mt-3 w-full" onClick={() => setCustomize(true)}><SlidersHorizontal size={18} /> Customize goals</SecondaryButton>
+      <CustomizeGoals open={customize} onClose={() => setCustomize(false)} />
+
+      <SectionTitle>Weight</SectionTitle>
       {note && (
         <div className="mb-3 flex items-start gap-3.5 rounded-[26px] bg-orange-soft p-4">
           <IconTile color="#f97316" size={44}>
@@ -199,12 +212,35 @@ export function Progress({ today }: { today: DateKey }) {
         <Scale size={20} /> Log weekly weigh-in
       </PrimaryButton>
 
-      <SectionTitle right={<span className="text-[15px] text-muted">This week</span>}>Your goals</SectionTitle>
-      <div className="space-y-3">
-        {settings.trackers.filter((id) => id !== 'weight' && trackerInfo(id)).map((id) => <WeekGoal key={id} id={id} today={today} />)}
-      </div>
-      <SecondaryButton className="mt-3 w-full" onClick={() => setCustomize(true)}><SlidersHorizontal size={18} /> Customize goals</SecondaryButton>
-      <CustomizeGoals open={customize} onClose={() => setCustomize(false)} />
+      {sorted.length > 0 && (
+        <>
+          <SectionTitle>Weigh-ins</SectionTitle>
+          <Card className="divide-y divide-line overflow-hidden">
+            {(allWeighIns ? sorted : sorted.slice(0, 4)).map((w, i) => {
+              const prev = sorted[i + 1]?.weight ?? settings.startWeight;
+              const diff = round1(w.weight - prev);
+              return (
+                <div key={w.id} className="flex items-center gap-3 py-3 pr-2 pl-4">
+                  <span className="flex-1 text-[15px] font-medium">{formatShort(w.date)}</span>
+                  <span className={`num text-[14px] font-semibold text-muted`}>
+                    {diff > 0 ? '+' : ''}
+                    {diff.toFixed(1)}
+                  </span>
+                  <span className="num w-16 text-right text-[16px] font-bold">{w.weight.toFixed(1)}</span>
+                  <button
+                    onClick={() => removeWeighIn(w.id)}
+                    aria-label={`Delete weigh-in ${formatShort(w.date)}`}
+                    className="press grid size-11 place-items-center rounded-full text-faint active:text-danger"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              );
+            })}
+            {sorted.length > 4 && <button onClick={() => setAllWeighIns(!allWeighIns)} aria-expanded={allWeighIns} className="h-14 w-full text-[15px] font-semibold text-muted active:bg-fill">{allWeighIns ? 'Show fewer' : `Show all ${sorted.length}`}</button>}
+          </Card>
+        </>
+      )}
 
       <SectionTitle right={<span className="num text-[15px] text-muted">Best streak {best} {best === 1 ? 'day' : 'days'}</span>}>Consistency</SectionTitle>
       <Card className="p-5">
@@ -242,35 +278,6 @@ export function Progress({ today }: { today: DateKey }) {
           <Legend className="bg-track" label="Not finished" />
         </div>
       </Card>
-
-      {sorted.length > 0 && (
-        <>
-          <SectionTitle>Weigh-ins</SectionTitle>
-          <Card className="divide-y divide-line overflow-hidden">
-            {sorted.map((w, i) => {
-              const prev = sorted[i + 1]?.weight ?? settings.startWeight;
-              const diff = round1(w.weight - prev);
-              return (
-                <div key={w.id} className="flex items-center gap-3 py-3 pr-2 pl-4">
-                  <span className="flex-1 text-[15px] font-medium">{formatShort(w.date)}</span>
-                  <span className={`num text-[14px] font-semibold text-muted`}>
-                    {diff > 0 ? '+' : ''}
-                    {diff.toFixed(1)}
-                  </span>
-                  <span className="num w-16 text-right text-[16px] font-bold">{w.weight.toFixed(1)}</span>
-                  <button
-                    onClick={() => removeWeighIn(w.id)}
-                    aria-label={`Delete weigh-in ${formatShort(w.date)}`}
-                    className="press grid size-11 place-items-center rounded-full text-faint active:text-danger"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              );
-            })}
-          </Card>
-        </>
-      )}
 
       <Sheet open={sheet} onClose={() => setSheet(false)} title="Weekly weigh-in">
         <form onSubmit={save} className="space-y-4 pt-1">

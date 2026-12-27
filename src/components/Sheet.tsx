@@ -134,7 +134,7 @@ export function Sheet({ open, onClose, title, children, footer, tall }: Props) {
             </button>
           </div>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
+        <div data-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
         {footer && (
           <div className="shrink-0 border-t border-line px-5 pt-3" style={{ paddingBottom: 'calc(12px + var(--safe-b))' }}>
             {footer}

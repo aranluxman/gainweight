@@ -1,35 +1,36 @@
 import { useRef } from 'react';
 import { Camera, ChevronRight, Images, Search, type LucideIcon } from 'lucide-react';
+import { MAX_PHOTOS } from '../lib/ai';
 import { Sheet } from './Sheet';
 import { IconTile } from './ui';
 
 interface Props {
   open: boolean;
   onClose: () => void;
-  onPhoto: (file: File) => void;
+  onPhotos: (files: File[]) => void;
   onLog: () => void;
 }
 
 /** What the + button opens. */
-export function AddMenu({ open, onClose, onPhoto, onLog }: Props) {
+export function AddMenu({ open, onClose, onPhotos, onLog }: Props) {
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
   const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = [...(e.target.files ?? [])];
     e.target.value = ''; // so the same photo can be picked twice
-    if (file) onPhoto(file);
+    if (files.length) onPhotos(files);
   };
   return (
     <>
       {/* Outside the sheet, so they survive it closing while the camera is open. */}
       <input ref={camera} data-testid="camera" type="file" accept="image/*" capture="environment" hidden onChange={pick} />
-      <input ref={library} data-testid="library" type="file" accept="image/*" hidden onChange={pick} />
+      <input ref={library} data-testid="library" type="file" accept="image/*" multiple hidden onChange={pick} />
       <Sheet open={open} onClose={onClose} title="Add food">
         <div className="space-y-3 pb-2">
-          <Choice icon={Camera} color="#f97316" title="Take a photo" sub="AI works out the numbers" onClick={() => camera.current?.click()} />
+          <Choice icon={Camera} color="#f97316" title="Take a photo" sub={`Up to ${MAX_PHOTOS}, and AI works out the numbers`} onClick={() => camera.current?.click()} />
           <Choice icon={Search} color="#22c55e" title="Log food" sub="Search or tap a favourite" onClick={onLog} />
           <button onClick={() => library.current?.click()} className="press flex h-12 w-full items-center justify-center gap-2 text-[15px] font-semibold text-muted">
-            <Images size={18} /> Use a photo I already took
+            <Images size={18} /> Use photos I already took
           </button>
         </div>
       </Sheet>

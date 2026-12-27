@@ -30,6 +30,8 @@ export interface FoodEntry extends Nutrition {
   portion?: string;
   /** Eggs in it, for people who track eggs. */
   eggs?: number;
+  /** The dish it's part of, e.g. "Nachos" on the guacamole. Foods with the same dish show as one. */
+  dish?: string;
   /** Where its photo lives in storage. Foods from one photo share it. */
   photo?: string;
 }

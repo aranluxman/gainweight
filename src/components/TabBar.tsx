@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, type PointerEvent } from 'react';
-import { ChartNoAxesColumn, ChefHat, House, Plus, Sparkles, type LucideIcon } from 'lucide-react';
+import { ChartNoAxesColumn, House, Plus, Sparkles, Utensils, type LucideIcon } from 'lucide-react';
 import { landing, rubber, spring } from '../lib/lens';
 
 /** Profile isn't in the bar: it opens from your picture, top right. */
@@ -7,7 +7,7 @@ export type Tab = 'home' | 'meals' | 'coach' | 'progress' | 'profile';
 
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: 'home', label: 'Home', icon: House },
-  { id: 'meals', label: 'Meals', icon: ChefHat },
+  { id: 'meals', label: 'Meals', icon: Utensils },
   { id: 'coach', label: 'Coach', icon: Sparkles },
   { id: 'progress', label: 'Progress', icon: ChartNoAxesColumn },
 ];
@@ -126,7 +126,7 @@ export function TabBar({ tab, onChange, onAdd }: { tab: Tab; onChange: (t: Tab) 
 
   const row = (active: boolean) =>
     TABS.map(({ id, label, icon: Icon }) => (
-      <span key={id} className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[12px] whitespace-nowrap ${active ? 'font-semibold text-ink' : 'font-medium text-muted'}`}>
+      <span key={id} className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[12px] whitespace-nowrap max-[359px]:text-[11px] ${active ? 'font-semibold text-ink' : 'font-medium text-muted'}`}>
         <Icon size={22} strokeWidth={active ? 2.4 : 1.9} />
         {label}
       </span>

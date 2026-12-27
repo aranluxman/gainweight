@@ -71,6 +71,12 @@ export const burned = (day: DayLog | undefined) => (day?.activities ?? []).reduc
 /** Train more, eat more: the day's calorie goal goes up by what you burned. */
 export const dayGoal = (settings: Pick<Settings, 'calorieGoal'>, day: DayLog | undefined) => settings.calorieGoal + burned(day);
 
+/** How much of the day's calorie goal is eaten, 0 to 1. Training that day counts. */
+export const dayProgress = (settings: Pick<Settings, 'calorieGoal'>, day: DayLog | undefined) => {
+  const goal = dayGoal(settings, day);
+  return goal > 0 ? Math.min(1, dayTotals(day).calories / goal) : 0;
+};
+
 /**
  * Calories burned on top of just resting: (MET - 1) x kg x hours.
  * Worked out here, so your weight is never sent to the AI.
@@ -180,16 +186,4 @@ export function addEntry(day: DayLog, entry: FoodEntry): DayLog {
 /** Take food off a day again. Ticks stay as they are: you may have eaten something you didn't log. */
 export function removeEntry(day: DayLog, id: string): DayLog {
   return { ...day, food: day.food.filter((f) => f.id !== id) };
-}
-
-/** The last different things you logged, newest first. */
-export function recentFoods(days: Record<DateKey, DayLog>, limit = 8): FoodEntry[] {
-  const seen = new Map<string, FoodEntry>();
-  for (const key of Object.keys(days).sort().reverse()) {
-    for (const f of [...days[key].food].reverse()) {
-      if (f.portion !== 'Meal prep' && !seen.has(f.name)) seen.set(f.name, f);
-      if (seen.size >= limit) return [...seen.values()];
-    }
-  }
-  return [...seen.values()];
 }

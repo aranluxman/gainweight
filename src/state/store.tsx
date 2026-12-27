@@ -3,6 +3,7 @@ import type { Activity, AppData, ChecklistId, DateKey, DayLog, Food, FoodEntry, 
 import { changedKeys, clearCache, freshData, mergeRemote, readCache, writeCache } from '../lib/storage';
 import { deleteAccount, pullAll, pushKeys, savePhoto, supabase, type PhotoKind } from '../lib/cloud';
 import { addEntry, emptyDay, removeEntry } from '../lib/logic';
+import { dropPhoto } from '../lib/dishes';
 import { uid } from '../lib/id';
 import { useToast } from './toast';
 import type { User } from './auth';
@@ -265,15 +266,15 @@ export function StoreProvider({ user, children, loading, failed, onboarding }: P
         const before = ref.current?.days[date];
         updateDay(date, (day) => ({
           ...day,
-          food: day.food.map((f) => (f.photo === path ? { ...f, photo: undefined } : f)),
+          food: dropPhoto(day.food, path),
           photos: { ...day.photos, [meal]: (day.photos?.[meal] ?? []).filter((p) => p !== path) },
         }));
-        const had = new Set(before?.food.filter((f) => f.photo === path).map((f) => f.id));
+        const had = new Map(before?.food.filter((f) => f.photo === path).map((f) => [f.id, f.dish]));
         const extra = before?.photos?.[meal]?.includes(path);
         return () =>
           updateDay(date, (day) => ({
             ...day,
-            food: day.food.map((f) => (had.has(f.id) ? { ...f, photo: path } : f)),
+            food: day.food.map((f) => (had.has(f.id) ? { ...f, photo: path, dish: had.get(f.id) } : f)),
             photos: extra ? { ...day.photos, [meal]: [...(day.photos?.[meal] ?? []), path] } : day.photos,
           }));
       },

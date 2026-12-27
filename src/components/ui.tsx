@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronRight, Leaf, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronRight, Leaf, type LucideIcon } from 'lucide-react';
 import { useStore } from '../state/store';
 import { Avatar } from './Photo';
 
@@ -21,6 +21,33 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
     <div className="mt-8 mb-3 flex min-h-7 items-center justify-between gap-3 px-1">
       <h2 className="text-[20px] font-bold tracking-[-0.02em]">{children}</h2>
       {right}
+    </div>
+  );
+}
+
+/** A section title you tap to fold the section away. */
+export function FoldTitle({ children, open, onToggle, controls, right }: { children: ReactNode; open: boolean; onToggle: () => void; controls: string; right?: ReactNode }) {
+  return (
+    <div className="mt-8 mb-3 flex min-h-7 items-center justify-between gap-3 px-1">
+      <h2 className="min-w-0 text-[20px] font-bold tracking-[-0.02em]">
+        <button onClick={onToggle} aria-expanded={open} aria-controls={controls} className="press -my-2 flex h-11 items-center gap-1.5">
+          {children} <Chevron open={open} size={20} />
+        </button>
+      </h2>
+      {right}
+    </div>
+  );
+}
+
+export function Chevron({ open, size = 18 }: { open: boolean; size?: number }) {
+  return <ChevronDown size={size} aria-hidden className={`shrink-0 text-faint transition-transform duration-300 ease-[var(--ease-out-quint)] ${open ? 'rotate-180' : ''}`} />;
+}
+
+/** Folds its content away. A tap halfway through turns it around from where it is. */
+export function Collapse({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
+  return (
+    <div id={id} inert={!open} className="grid transition-[grid-template-rows,opacity] duration-300 ease-[var(--ease-out-quint)]" style={{ gridTemplateRows: open ? '1fr' : '0fr', opacity: open ? 1 : 0 }}>
+      <div className="min-h-0 overflow-hidden">{children}</div>
     </div>
   );
 }
@@ -54,6 +81,12 @@ export function Num({ value, decimals = 0 }: { value: number; decimals?: number 
   return <>{shown.toLocaleString('en-CA', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}</>;
 }
 
+/** Draws exactly `pct` of a circle. Round line ends stick out half a line each, so that comes off the length. */
+export function arc(pct: number, c: number, stroke: number) {
+  if (pct >= 1) return { strokeDasharray: `${c} ${c}`, strokeDashoffset: 0 };
+  return { strokeDasharray: `${Math.max(0.01, pct * c - stroke)} ${c}`, strokeDashoffset: -stroke / 2 };
+}
+
 export function Ring({
   value,
   size = 76,
@@ -82,9 +115,8 @@ export function Ring({
           stroke={color}
           strokeWidth={stroke}
           strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - pct)}
-          style={{ transition: 'stroke-dashoffset 700ms var(--ease-out-quint), opacity 200ms', opacity: pct > 0 ? 1 : 0 }}
+          {...arc(pct, c, stroke)}
+          style={{ transition: 'stroke-dasharray 700ms var(--ease-out-quint), stroke-dashoffset 700ms var(--ease-out-quint), opacity 200ms', opacity: pct > 0 ? 1 : 0 }}
         />
       </svg>
       {children}
@@ -151,10 +183,11 @@ export function PrimaryButton({
   );
 }
 
-export function SecondaryButton({ children, onClick, className = '', danger }: { children: ReactNode; onClick?: () => void; className?: string; danger?: boolean }) {
+export function SecondaryButton({ children, onClick, className = '', danger, expanded }: { children: ReactNode; onClick?: () => void; className?: string; danger?: boolean; /** For buttons that open something below them */ expanded?: boolean }) {
   return (
     <button
       type="button"
+      aria-expanded={expanded}
       onClick={onClick}
       className={`press flex h-12 items-center justify-center gap-2 rounded-full bg-fill px-5 text-[15px] font-semibold active:bg-fill-2 ${danger ? 'text-danger' : 'text-ink'} ${className}`}
     >
