@@ -2,10 +2,12 @@
 // Usage: node scripts/build-foods.mjs <fndds-csv-dir> <sr-legacy-csv-dir>
 // Get the CSV zips from https://fdc.nal.usda.gov/download-datasets
 //   FNDDS survey foods (2024-10-31): everyday foods with household portions + ingredients
-//   SR Legacy (2018-04): used only for fast food, restaurant food and packaged snacks
+//   SR Legacy (2018-04): fast food, brands, cuts of meat, raw ingredients and plain foods
+// scripts/world-foods.mjs adds home cooking from other countries that neither list has.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PICKS } from './food-picks.mjs';
+import { WORLD } from './world-foods.mjs';
 
 const [fnddsDir, srDir] = process.argv.slice(2);
 if (!fnddsDir || !srDir) {
@@ -43,7 +45,7 @@ function groupFor(c) {
   if (c >= 1602 && c <= 1822) return G['Dairy & eggs'];
   if (c === 1902) return G.Drinks;
   if (c === 1904) return G['Dairy & eggs'];
-  if (c === 2010) return null; // organ meats
+  if (c === 2010) return G.Protein; // organ meats
   if (c >= 2002 && c <= 2404) return G.Protein;
   if (c === 2502) return G['Dairy & eggs'];
   if (c >= 2602 && c <= 2608) return G.Protein;
@@ -59,20 +61,21 @@ function groupFor(c) {
   if (c === 7202 || c === 7204 || c === 7206 || c === 7208 || c === 7220 || c === 7304) return G.Drinks;
   if (c >= 8002 && c <= 8412) return G['Sauces & spreads'];
   if (c === 8802 || c === 8806) return G['Sauces & spreads'];
+  if (c === 7302 || (c >= 7102 && c <= 7106)) return G.Drinks; // coffee, diet drinks
   if (c === 9802) return G.Protein;
-  return null; // alcohol, coffee, diet drinks, water, baby food, sweeteners, uncategorised
+  return null; // alcohol, energy drinks, baby food, sweeteners, uncategorised
 }
 
 /* ---------- meat / egg detection ---------- */
 const NOT_MEAT = /meatless|without meat( or noodles)?|no meat|coconut (meat|milk|cream)[^)]*|grated meat|hamburger or hot ?dog|vegetarian|vegan|veggie|imitation bacon|bacon bits, meatless|meat substitute|meat extender|kidney bean|beans, kidney|crab ?apple|swedish fish|goldfish|cheese, goat|goat cheese|milk, goat|goat milk|goat's milk|hamburger (or|bun|roll)|(rolls?|buns?),? (for )?(hamburger|hot ?dog|frankfurter)|beefsteak tomato|oyster mushroom|mushrooms?, oyster/gi;
 const MEAT = /\b(beef|steaks?|veal|chicken|turkey|duck|goose|quail|pheasant|poultry|pork|ham|bacon|sausages?|salami|pepperoni|prosciutto|bologna|pastrami|frankfurters?|hot ?dogs?|corn ?dogs?|bratwurst|chorizo|kielbasa|hamburgers?|cheeseburgers?|meats?|meatballs?|meatloaf|lamb|mutton|goat|venison|bison|deer|rabbit|jerky|gizzard|liver|lard|gelatins?|gelatin desserts?|marshmallows?|marshmallow|fish|tuna|salmon|cod|haddock|halibut|tilapia|trout|bass|catfish|perch|pike|snapper|swordfish|mackerel|herring|sardines?|anchov(y|ies)|eel|flounder|sole|pollock|whiting|mullet|carp|surimi|roe|caviar|shrimp|prawns?|crabs?|lobsters?|crayfish|clams?|mussels?|oysters?|scallops?|squid|octopus|calamari|seafood|shellfish|sushi with|pepper steak|carnitas|barbacoa|ribs|wings?|drumsticks?|nuggets|chick-n|whopper|big mac|quarter pounder|mcdouble|mcchicken|filet-o|mcrib)\b/i;
 const EGG = /\b(eggs?|omelets?|omelettes?|quiche|frittata|mayonnaise|souffle|egg ?nog|meringues?)\b/i;
-const isMeat = (s) => MEAT.test(s.replace(NOT_MEAT, ' '));
+const isMeat = (s) => !/\bmeatless\b/i.test(s) && MEAT.test(s.replace(NOT_MEAT, ' '));
 const isEgg = (s) => EGG.test(s.replace(/egg(less|plant)\b/gi, ' '));
 
 /* ---------- names ---------- */
-// Things that don't suit a teenager trying to GAIN weight, or that nobody would search for.
-const DROP = /\bNS as to\b|diet\b|dietetic|low calorie|reduced calorie|sugar free|sugar-free|sugar substitute|fat free|fat-free|nonfat|lowfat|low fat|light\b|\blite\b|reduced (fat|sugar|sodium|calorie)|low sodium|unsalted|lightly salted|no salt|herbalife|slim ?fast|south beach|alcohol|wine|beer|liquor|rum\b|whiskey|vodka|bourbon|brandy|margarita|energy drink|baby|infant|toddler|human|breast milk|school lunch|squirrel|opossum|raccoon|beaver|armadillo|muskrat|turtle|frog|bear\b|caribou|moose|tripe|chitterlings|brains?|tongue|tail\b|feet|head cheese|blood|stomach|kidney,|gizzard|animal fat or meat drippings|cooking spray|margarine|skin and breading removed|skin from|from all pieces|made with olestra|dry mix|whale|seal\b|puerto rican|excluding\s+carr?or?r?ts|groundhog|wild pig|fat back|scrapple|lambsquarter|porcupine|poke greens|coffee|espresso|caffein|cappuccino|latte|mocha|artificial|as ingredient|for use (on|with)|on a sandwich|puerto rico/i;
+// Alcohol, energy drinks and diet shakes don't belong in an app teens use. The rest nobody would search for.
+const DROP = /\bNS as to\b|dietetic|herbalife|slim ?fast|optifast|south beach|alcohol|\bwine\b|\bbeer\b|liquor|\brum\b|whiskey|vodka|bourbon|brandy|margarita|sake\b|energy drink|red bull|monster energy|\bbaby\b|babyfood|\binfants?\b|toddler|\bhuman\b|breast milk|school lunch|squirrel|opossum|raccoon|armadillo|muskrat|chitterlings|\bbrains?\b|animal fat or meat drippings|cooking spray|skin and breading removed|skin from|from all pieces|made with olestra|puerto rican|puerto rico|excluding\s+carr?or?r?ts|groundhog|scrapple|porcupine|as ingredient|for use (on|with)|on a sandwich|industrial|for confection|hydrogenated|interesterified|USDA commodity|commodity food|formulated|leavening agents|gluten, vital|^wheat, (hard|soft|durum)|^sorghum grain|separable fat/i;
 
 const BRANDS = {
   "McDONALD'S": "McDonald's", 'BURGER KING': 'Burger King', "WENDY'S": "Wendy's", SUBWAY: 'Subway', KFC: 'KFC', POPEYES: 'Popeyes',
@@ -88,7 +91,14 @@ function clean(name) {
     .replace(/^Restaurant, (\w+), /, '$1 restaurant ')
     .replace(/^Restaurant, family style, /, 'Restaurant ')
     .replace(/^Fast foods?, |^Fast Foods?, /, 'Fast food ')
-    .replace(/^Snacks, /, '')
+    .replace(/^(Snacks|Beverages|Spices|Candies|Nuts|Seeds|Cereals ready to eat|Cereals), /, '')
+    .replace(/ \(1 NLEA serving\)/g, '')
+    .replace(/ ?\(includes foods for USDA's Food Distribution Program\)/i, '')
+    .replace(/, separable lean and fat/g, '')
+    .replace(/, separable lean only/g, ', lean only')
+    .replace(/, trimmed to \d\/?\d*"? ?(inch )?fat/g, '')
+    .replace(/, (mature seeds|all grades|regular pack|solids and liquids|with(out)? added vitamin [A-D]( and vitamin [A-D])?|without salt)(?=,|$)/g, '')
+    .replace(/, (with(out)? added vitamin A & vitamin D|vitamin [A-D] and [A-D] added)/g, '')
     .replace(/, NFS\b/g, '')
     .replace(/ including carrots, broccoli,?( and\/or| or| and)? dark[- ]green leafy/g, '')
     .replace(/cream sauce, white sauce, or mushroom sauce|cream, white, or soup-based sauce/g, 'cream sauce')
@@ -126,17 +136,24 @@ function clean(name) {
 }
 
 /* ---------- portions ---------- */
-const POOR = /fl oz|cubic inch|linear inch|\binch\b|\boz\b|ounce|thin slice|surface/i;
+const POOR = /fl oz|cubic inch|linear inch|\binch\b|\boz\b|ounce|\blb\b|thin slice|surface/i;
 function tidyPortions(list, group) {
   const seen = new Set();
   const all = list
     .filter((p) => p.g >= 2 && p.g <= 1500 && p.label && !/quantity not specified|guideline|yield|individual school|package yields/i.test(p.label))
-    .map((p) => ({ label: p.label.replace(/\s+/g, ' ').replace(/, NFS/g, '').replace(/serving serving.*/, 'serving').replace(/, any size.*/, '').replace(/tablespoon/, 'tbsp').replace(/teaspoon/, 'tsp').replace(/"/g, '″').trim().slice(0, 44), g: Math.round(p.g * 10) / 10 }))
+    .map((p) => ({ label: p.label.replace(/\s+/g, ' ').replace(/, NFS/g, '').replace(/serving serving.*/, 'serving').replace(/ ?\(1 NLEA serving\)/, '').replace(/NLEA /, '').replace(/, any size.*/, '').replace(/tablespoon/, 'tbsp').replace(/teaspoon/, 'tsp').replace(/"/g, '″').trim().slice(0, 44), g: Math.round(p.g * 10) / 10 }))
     .filter((p) => !seen.has(p.label) && seen.add(p.label));
   const spoon = group === G['Sauces & spreads'] ? all.findIndex((p) => /tbsp/i.test(p.label)) : -1;
   const best = spoon >= 0 ? spoon : all.findIndex((p) => !POOR.test(p.label) && p.g >= 12);
   if (best > 0) all.unshift(...all.splice(best, 1));
   return all.slice(0, 4).map((p) => [p.label, p.g]);
+}
+/** One tap logs the first portion, so it has to be something one person eats: never a whole roast or pie. */
+const MOST = 700;
+function onePlate(portions, kcal) {
+  if ((portions[0][1] / 100) * kcal <= MOST) return portions;
+  const i = portions.findIndex(([label, g]) => g >= 12 && (g / 100) * kcal <= MOST && !/inch|surface/i.test(label));
+  return i > 0 ? [portions[i], ...portions.filter((_, n) => n !== i)] : [['100 g', 100], ...portions.slice(0, 3)];
 }
 
 /* ---------- vitamins and minerals, per 100 g ---------- */
@@ -198,7 +215,7 @@ function push(name, group, diet, n, portions, score, micros = NO_MICROS) {
   const key = name.toLowerCase();
   if (names.has(key)) return false;
   names.add(key);
-  out.push([name, group, diet, Math.round(n[0]), r1(n[1]), r1(n[2]), r1(n[3]), portions, score, micros.map(tidy)]);
+  out.push([name, group, diet, Math.round(n[0]), r1(n[1]), r1(n[2]), r1(n[3]), score >= 3 || score === 0 ? portions : onePlate(portions, n[0]), score, micros.map(tidy)]);
   return true;
 }
 
@@ -233,7 +250,7 @@ for (const f of fFoods) {
 }
 const fromFndds = out.length;
 
-// 3. Fast food, restaurant and packaged snacks from SR Legacy.
+// 3. SR Legacy: fast food, brands, cuts of meat, raw ingredients. Kinds nobody eats by themselves are left out.
 const srNut = nut(srDir, ['1008', '1003', '1005', '1004']);
 const srMic = nut(srDir, SR_MICROS);
 const srPort = new Map();
@@ -243,16 +260,36 @@ for (const r of csv(S('food_portion.csv'))) {
   srPort.get(r.fdc_id).push({ seq: Number(r.seq_num), label: `${amt} ${r.modifier || r.portion_description}`.trim(), g: Number(r.gram_weight) });
 }
 srPort.forEach((l) => l.sort((a, b) => a.seq - b.seq));
+const SR_GROUPS = {
+  1: 'Dairy & eggs', 2: 'Sauces & spreads', 4: 'Sauces & spreads', 5: 'Protein', 6: 'Sauces & spreads', 7: 'Protein', 8: 'Bread & cereal', 9: 'Fruit', 10: 'Protein', 11: 'Veg & potatoes',
+  12: 'Nuts & beans', 13: 'Protein', 14: 'Drinks', 15: 'Protein', 16: 'Nuts & beans', 17: 'Protein', 18: 'Bread & cereal', 19: 'Snacks & sweets', 20: 'Rice & pasta', 21: 'Fast food',
+  22: 'Meals', 23: 'Snacks & sweets', 24: 'Meals', 25: 'Fast food',
+};
+const MEAT_AISLES = new Set(['5', '7', '10', '13', '15', '17']);
+// The same cut measured by grade or fat trim, or the same can with and without salt: one of each is enough.
+const TWIN = /, (choice|select|prime)\b|trimmed to 1\/8|, with salt(?=,|$)|, no salt added|, unsalted|, low sodium|mechanically|separable fat|composite of (trimmed )?retail|imported, new zealand|(australian|new zealand), .*\braw$/i;
+const readyToEat = new Set(['8', '21', '25', '23']);
 for (const f of csv(S('food.csv'))) {
-  const group = { 21: G['Fast food'], 25: G['Fast food'], 23: G['Snacks & sweets'] }[f.food_category_id];
-  if (group === undefined || DROP.test(f.description) || !srNut.has(f.fdc_id)) continue;
+  const group = G[SR_GROUPS[f.food_category_id]];
+  if (group === undefined || DROP.test(f.description) || TWIN.test(f.description) || !srNut.has(f.fdc_id)) continue;
+  if (srNut.get(f.fdc_id)[0] < 1) continue;
   const portions = tidyPortions(srPort.get(f.fdc_id) ?? [], group);
-  if (!portions.length) continue;
-  push(clean(f.description), group, isMeat(f.description) ? 2 : isEgg(f.description) ? 1 : 0, srNut.get(f.fdc_id), portions, 0, srMic.get(f.fdc_id));
+  if (!portions.length) portions.push(['100 g', 100]);
+  const d = MEAT_AISLES.has(f.food_category_id) || isMeat(f.description) ? 2 : isEgg(f.description) ? 1 : 0;
+  push(clean(f.description), group, d, srNut.get(f.fdc_id), portions, readyToEat.has(f.food_category_id) ? 0 : -1, srMic.get(f.fdc_id));
+}
+const fromSr = out.length - fromFndds;
+
+// 4. Home cooking from around the world. No vitamin numbers, but its own kitchens.
+for (const [name, group, diet, kitchens, p, c, f, portions] of WORLD) {
+  if (!(group in G)) throw new Error(`Unknown group ${group}`);
+  if (names.has(name.toLowerCase())) throw new Error(`Already in the list: ${name}`);
+  names.add(name.toLowerCase());
+  out.push([name, G[group], diet, Math.round(p * 4 + c * 4 + f * 9), p, c, f, portions, 2, 0, kitchens]);
 }
 
 writeFileSync('src/data/foods.json', JSON.stringify({ groups: GROUPS, foods: out }));
 const size = readFileSync('src/data/foods.json').length;
-console.log(`${out.length} foods (${PICKS.length} picks, ${fromFndds - PICKS.length} everyday, ${out.length - fromFndds} fast food/snacks), ${(size / 1024).toFixed(0)} KB`);
+console.log(`${out.length} foods (${PICKS.length} picks, ${fromFndds - PICKS.length} everyday, ${fromSr} from SR Legacy, ${WORLD.length} world), ${(size / 1024).toFixed(0)} KB`);
 console.log(GROUPS.map((g, i) => `${g}: ${out.filter((f) => f[1] === i).length}`).join(' · '));
 console.log('veg/egg/meat:', [0, 1, 2].map((d) => out.filter((f) => f[2] === d).length).join('/'));

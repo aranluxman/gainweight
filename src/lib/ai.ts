@@ -1,7 +1,7 @@
 /** Talks to the AI functions (functions/api) and cleans up whatever comes back. */
 import type { DateKey, MealId, Recipe } from './types';
 import { CATEGORIES, MEALS } from './seed';
-import { supabase, type DietReport } from './cloud';
+import { supabase, type DietReport, type WeekRecap } from './cloud';
 import { MICROS, tidy } from './nutrients';
 
 export interface AiFood {
@@ -16,6 +16,15 @@ export interface AiFood {
   fat: number;
   eggs?: number;
   micros: number[];
+  /** Set when the AI couldn't tell: two foods it could be, best guess first. */
+  options?: AiFood[];
+}
+/** A food the AI suggests, with a reason. */
+export interface AiIdea extends AiFood {
+  why: string;
+  /** How to make the order better */
+  tweak?: string;
+  minutes?: number;
 }
 export interface AiActivity {
   name: string;
@@ -50,6 +59,8 @@ export const AI_ERRORS: Record<string, [title: string, body: string]> = {
   'too-big': ['Photo is too big', 'Try taking it again.'],
   photo: ['Couldn’t open that photo', 'Try taking a new one.'],
   video: ['Couldn’t find that video', 'Check the link, or paste the recipe text from the description.'],
+  link: ['Couldn’t read that website', 'Some sites block it. Save the link anyway, or paste the recipe text.'],
+  'no-menu': ['That doesn’t look like a menu', 'Try a closer, brighter photo with the dish names in it.'],
   'no-recipe': ['No recipe in there', 'Try a clearer photo, or paste the recipe text.'],
 };
 export const aiError = (code: string) => AI_ERRORS[code] ?? (['That didn’t work', 'Try again in a moment.'] as [string, string]);
@@ -78,7 +89,7 @@ async function post(path: string, input: unknown, signal?: AbortSignal): Promise
 /** Photos in one scan. The server checks the same number. */
 export const MAX_PHOTOS = 3;
 
-export const askAi = async (input: { text?: string; images?: string[] }, signal?: AbortSignal): Promise<AiResult> => cleanAi(await post('/api/log', input, signal));
+export const askAi = async (input: { text?: string; images?: string[]; current?: string }, signal?: AbortSignal): Promise<AiResult> => cleanAi(await post('/api/log', input, signal));
 
 export async function askMeal(input: { meal: string; text: string; history: { role: 'user' | 'assistant'; text: string }[] }, signal?: AbortSignal): Promise<{ reply: string; foods: AiFood[] }> {
   const r = await post('/api/meal', input, signal);
@@ -92,8 +103,42 @@ export async function askCoach(diary: string): Promise<{ date: DateKey; report: 
   return { date: String(r.date), report: r.report as DietReport };
 }
 
+type Past = { role: 'user' | 'assistant'; text: string }[];
+export async function askChat(input: { text: string; diary: string; history: Past }, signal?: AbortSignal): Promise<{ reply: string; next: string[] }> {
+  const r = await post('/api/chat', input, signal);
+  const reply = String(r.reply ?? '').trim();
+  if (!reply) throw new AiError('ai');
+  return { reply, next: (Array.isArray(r.next) ? r.next : []).map((q) => String(q).trim().slice(0, 90)).filter(Boolean).slice(0, 2) };
+}
+
+/** Same clean-up as logged food, plus the words around it. */
+function ideas(v: unknown): AiIdea[] {
+  return list(v).slice(0, 3).flatMap((raw): AiIdea[] => {
+    const food = cleanAi({ foods: [raw] }).foods[0];
+    if (!food?.calories) return [];
+    const tweak = String(raw.tweak ?? '').trim().slice(0, 160);
+    const minutes = Math.round(n(raw.minutes, 240));
+    return [{ ...food, why: String(raw.why ?? '').trim().slice(0, 240), ...(tweak ? { tweak } : {}), ...(minutes ? { minutes } : {}) }];
+  });
+}
+export async function askNext(now: string, signal?: AbortSignal): Promise<AiIdea[]> {
+  const got = ideas((await post('/api/next', { now }, signal)).ideas);
+  if (!got.length) throw new AiError('ai');
+  return got;
+}
+export async function askMenu(input: { images: string[]; now: string }, signal?: AbortSignal): Promise<{ picks: AiIdea[]; tip: string }> {
+  const r = await post('/api/menu', input, signal);
+  const picks = ideas(r.picks);
+  if (!picks.length) throw new AiError('no-menu');
+  return { picks, tip: String(r.tip ?? '').trim().slice(0, 300) };
+}
+export async function askRecap(diary: string): Promise<{ week: DateKey; recap: WeekRecap }> {
+  const r = await post('/api/recap', { diary });
+  return { week: String(r.week), recap: r.recap as WeekRecap };
+}
+
 export type RecipeDraft = Omit<Recipe, 'id' | 'color'>;
-export async function askRecipe(input: { image?: string; video?: string; text?: string }, signal?: AbortSignal): Promise<RecipeDraft> {
+export async function askRecipe(input: { image?: string; video?: string; link?: string; text?: string }, signal?: AbortSignal): Promise<RecipeDraft> {
   const r = await post('/api/recipe', input, signal);
   // Same clean-up as any other food: wrong types become 0, wild numbers get capped.
   const food = cleanAi({ foods: [r] }).foods[0];
@@ -132,28 +177,46 @@ const label = (v: unknown) => {
 };
 const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
+/**
+ * Calories that fit the food. Fat is the densest thing you can eat, at 9 kcal a gram, and calories come
+ * from protein, carbs and fat. When the AI says much more than either allows, the lower number is right.
+ */
+export function saneCalories(kcal: number, grams: number, protein: number, carbs: number, fat: number): number {
+  const made = protein * 4 + carbs * 4 + fat * 9;
+  const cap = Math.min(grams > 0 ? grams * 9 : Infinity, made >= 20 ? made * 1.2 : Infinity);
+  return Math.round(kcal > cap ? (made >= 20 ? Math.min(made, cap) : cap) : kcal);
+}
+
 /** Never trust an AI's numbers blindly: wrong types become 0 and wild values get capped. */
 export function cleanAi(raw: unknown): AiResult {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const foods = list(o.foods).slice(0, 25).flatMap((f): AiFood[] => {
+  const clean = (f: Record<string, unknown>): AiFood[] => {
     const name = label(f.name);
     if (!name) return [];
     const dish = label(f.dish);
     const micros = (f.micros && typeof f.micros === 'object' ? f.micros : {}) as Record<string, unknown>;
     const eggs = Math.round(n(f.eggs, 12));
+    const [protein, carbs, fat] = [r1(n(f.protein, 300)), r1(n(f.carbs, 600)), r1(n(f.fat, 300))];
     return [{
       name,
       ...(dish ? { dish } : {}),
       portion: String(f.portion ?? '').trim().slice(0, 40),
       meal: MEALS.find((m) => m.id === f.meal)?.id,
-      calories: Math.round(n(f.calories, 4000)),
-      protein: r1(n(f.protein, 300)),
-      carbs: r1(n(f.carbs, 600)),
-      fat: r1(n(f.fat, 300)),
+      calories: saneCalories(n(f.calories, 4000), n(f.grams, 5000), protein, carbs, fat),
+      protein,
+      carbs,
+      fat,
       ...(eggs ? { eggs } : {}),
       micros: MICROS.map((m) => tidy(n(micros[m.id], Math.max(...m.goals.flat()) * 10))),
     }];
-  });
+  };
+  const foods = list(o.foods).slice(0, 25).flatMap((f) =>
+    clean(f).map((food): AiFood => {
+      // A question needs two different answers. Anything else and the best guess stands.
+      const options = list(f.options).slice(0, 2).flatMap(clean);
+      return options.length === 2 && options[0].name.toLowerCase() !== options[1].name.toLowerCase() ? { ...food, options } : food;
+    }),
+  );
   const activities = list(o.activities).slice(0, 10).flatMap((a): AiActivity[] => {
     const name = String(a.name ?? '').trim().slice(0, 60);
     const minutes = Math.round(n(a.minutes, 360));

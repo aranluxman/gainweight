@@ -6,6 +6,7 @@
  * Optional: OPENAI_MODEL to use a different model.
  * Daily limits live in the database, in the use_ai() function (supabase/migrations).
  */
+import { cleanBackgrounds } from '../src/lib/background';
 import { SUPABASE_KEY, SUPABASE_URL } from '../src/lib/config';
 import { MICROS } from '../src/lib/nutrients';
 
@@ -24,6 +25,8 @@ export interface Person {
   goal: 'lose' | 'gain' | 'maintain';
   diet: 'none' | 'vegetarian' | 'vegan';
   diet_days: number[];
+  /** Whatever is in their settings, so it's cleaned before use. */
+  background?: unknown;
   today: string;
   left: number;
 }
@@ -61,7 +64,7 @@ const supabase = (path: string, auth: string, body: unknown, extra: Record<strin
   });
 
 interface Route<T> {
-  kind: 'scan' | 'chat' | 'report';
+  kind: 'scan' | 'chat' | 'report' | 'recap';
   /** Checks the request. Return null to refuse it before it costs anything. */
   read: (body: Record<string, unknown>) => T | null;
   run: (input: T, person: Person, env: Env, auth: string) => Promise<unknown>;
@@ -103,8 +106,9 @@ export function route<T>({ kind, read, run }: Route<T>) {
   };
 }
 
-export const saveReport = (auth: string, date: string, report: unknown, userId: string) =>
-  supabase('diet_reports', auth, { user_id: userId, date, report }, { prefer: 'resolution=merge-duplicates,return=minimal' });
+const UPSERT = { prefer: 'resolution=merge-duplicates,return=minimal' };
+export const saveReport = (auth: string, date: string, report: unknown, userId: string) => supabase('diet_reports', auth, { user_id: userId, date, report }, UPSERT);
+export const saveRecap = (auth: string, week: string, recap: unknown, userId: string) => supabase('weekly_recaps', auth, { user_id: userId, week, recap }, UPSERT);
 
 /** The user id inside an access token. Only used after Supabase has checked the token. */
 export function userIdOf(auth: string): string {
@@ -115,6 +119,20 @@ export function userIdOf(auth: string): string {
 /* ---------- Reading input ---------- */
 
 export const textOf = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/** The chat so far, oldest first. */
+export type Turn = { role: 'user' | 'assistant'; content: string };
+export const historyOf = (v: unknown): Turn[] =>
+  (Array.isArray(v) ? v : []).slice(-10).flatMap((h: unknown): Turn[] => {
+    const m = (h && typeof h === 'object' ? h : {}) as Record<string, unknown>;
+    const content = textOf(m.text, 1500);
+    return content && (m.role === 'user' || m.role === 'assistant') ? [{ role: m.role, content }] : [];
+  });
+/** Up to 3 photos, or null if there are more or one isn't a photo. */
+export function imagesOf(v: unknown): string[] | null {
+  const images = (Array.isArray(v) ? v : []).map(imageOf);
+  return images.length > 3 || images.includes('') ? null : images;
+}
+export const photoParts = (images: string[]) => images.map((image_url) => ({ type: 'input_image', image_url }));
 export const imageOf = (v: unknown) => (typeof v === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v) ? v : '');
 
 /* ---------- Answer shapes (OpenAI strict mode: everything required, nothing extra) ---------- */
@@ -125,17 +143,33 @@ export const list = (items: unknown, description = '') => ({ type: 'array', item
 export const obj = (properties: Record<string, unknown>) => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 
 export const MICRO_SCHEMA = obj(Object.fromEntries(MICROS.map((m) => [m.id, num(m.unit === 'µg' ? 'micrograms' : m.unit === 'mg' ? 'milligrams' : 'grams')])));
-export const FOOD_SCHEMA = obj({
+const NUTRITION = {
   name: str('Short everyday name, e.g. "White rice"'),
-  portion: str('The whole amount eaten, e.g. "3 cups" or "2 slices"'),
-  meal: { type: 'string', enum: ['breakfast', 'snack', 'lunch', 'smoothie', 'dinner', 'evening', 'unknown'], description: 'Only if the person says which meal it was, otherwise "unknown"' },
+  portion: str('The whole amount eaten, with a count when it comes in pieces, e.g. "1 meatball", "3 cups" or "2 slices"'),
+  grams: num('Weight of the whole amount in grams. Work this out first, then the calories from it'),
   calories: num('kcal for the whole amount'),
   protein: num('grams'),
   carbs: num('grams'),
   fat: num('grams'),
   eggs: num('How many whole eggs are in it, otherwise 0'),
   micros: MICRO_SCHEMA,
+};
+/** One food with its numbers. */
+export const PLAIN_FOOD = obj(NUTRITION);
+export const FOOD_SCHEMA = obj({
+  ...NUTRITION,
+  meal: { type: 'string', enum: ['breakfast', 'snack', 'lunch', 'dinner', 'unknown'], description: 'Only if the person says which meal it was, otherwise "unknown"' },
 });
+
+/** Goes on every prompt that guesses amounts. People told us the first version saw everything too big. */
+export const PORTIONS = `How to judge amounts:
+- Think small. Photos make food look bigger than it is, because it is close to the camera. When you are between two sizes, pick the smaller one.
+- Count pieces first, then use the weight of one normal piece: meatball 28 g (about 65 kcal), chicken nugget 16 g (50), dumpling 25 g (50), chicken wing 35 g without bone (95), sausage link 45 g (140), samosa 50 g (155), string hopper 30 g (40), idli 40 g (50), sushi piece 30 g (45), slice of bread 30 g (80), slice of cheese 20 g (75), cookie 16 g (75), boiled egg 50 g (75), roti 40 g (120), falafel 17 g (60).
+- One meatball is about 65 kcal, not 200. Only go above a normal piece if something in the photo proves the size, like a fork, a hand or a coin.
+- A normal scoop of cooked rice, pasta or noodles is 1/2 to 1 cup (80 to 150 g), a piece of cooked meat or fish is 85 to 115 g, a home bowl of curry or soup is 1 cup.
+- Home plates are about 26 cm wide and usually only partly covered. Shallow food weighs less than it looks.
+- Count only a thin layer of oil or sauce unless you can see more: 1 to 2 teaspoons.
+- Calories must match the weight and the protein, carbs and fat (4, 4 and 9 kcal per gram).`;
 
 /* ---------- Prompts ---------- */
 
@@ -146,7 +180,9 @@ export function describe(p: Person): string {
   const goal = minor && p.goal === 'lose' ? 'eat a balanced diet' : { lose: 'lose weight slowly', gain: 'gain weight in a healthy way', maintain: 'keep their weight steady' }[p.goal];
   const days = p.diet_days.length >= 7 ? 'every day' : `on ${p.diet_days.map((d) => DAYS[d]).filter(Boolean).join(', ')}`;
   const diet = p.diet === 'none' || !p.diet_days.length ? 'They eat everything.' : `They eat ${p.diet} ${days}.`;
-  return `About the person: ${p.age} years old, ${p.gender}, lives in Canada. Their goal is to ${goal}. ${diet}`;
+  const from = cleanBackgrounds(p.background);
+  const kitchen = from.length ? ` Their family's food background, in their own words: ${from.join(', ')}. Use it only as a hint for which dishes they know and what to call them.` : '';
+  return `About the person: ${p.age} years old, ${p.gender}, lives in Canada. Their goal is to ${goal}. ${diet}${kitchen}`;
 }
 
 /** Goes on every prompt that gives advice. */

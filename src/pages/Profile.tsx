@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { Beef, Camera, CloudCheck, CloudUpload, Download, Flame, Leaf, Lightbulb, ListChecks, LoaderCircle, LogOut, Moon, Pencil, Pill, Plus, Ruler, Scale, SlidersHorizontal, Smartphone, Sun, Target, Trash2, UserRound } from 'lucide-react';
+import { Beef, Camera, CloudCheck, CloudUpload, Download, Flame, Globe, Leaf, Lightbulb, LoaderCircle, LogOut, Moon, Pencil, Pill, Plus, Ruler, Scale, SlidersHorizontal, Smartphone, Sun, Target, Trash2, UserRound } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
-import { CHECKLIST, FOOD_TIPS, SUPPLEMENT_TIPS, type Tip } from '../lib/seed';
+import { FOOD_TIPS, SUPPLEMENT_TIPS, type Tip } from '../lib/seed';
 import { gainStats, macroGoals } from '../lib/logic';
 import { ageNow, calorieFloor, feetInches, GOAL_LABEL, goalProblem, planFor, safeGoal, toCm } from '../lib/plan';
 import { shrinkPhoto, aiError } from '../lib/ai';
@@ -11,13 +11,14 @@ import { exportJSON } from '../lib/storage';
 import { todayKey } from '../lib/dates';
 import { uid } from '../lib/id';
 import type { DateKey, DietKind, Food, Goal, Settings, ThemeMode } from '../lib/types';
+import { BackgroundSheet } from '../components/Background';
 import { CustomizeGoals } from '../components/Goals';
 import { Avatar, usePicker } from '../components/Photo';
 import { Sheet } from '../components/Sheet';
 import { Card, Field, GroupLabel, PageHeader, PrimaryButton, Row, SecondaryButton, Segmented, Toggle, inputClass } from '../components/ui';
 import { DayPicker, HeightText, Option, Options, TeenNote, WEEK } from './Onboarding';
 
-type SheetId = 'about' | 'goal' | 'calories' | 'protein' | 'trackers' | 'diet' | 'checklist' | 'foods' | 'tips' | 'supplements' | 'signout' | 'delete';
+type SheetId = 'about' | 'goal' | 'calories' | 'protein' | 'trackers' | 'diet' | 'background' | 'foods' | 'tips' | 'supplements' | 'signout' | 'delete';
 
 export function Profile({ today }: { today: DateKey }) {
   const { data, user, sync, updateSettings, addPhoto, signOut } = useStore();
@@ -78,6 +79,8 @@ export function Profile({ today }: { today: DateKey }) {
         </div>
       </Card>
 
+      <div className="md:grid md:grid-cols-2 md:gap-x-7">
+      <div>
       <GroupLabel>Your plan</GroupLabel>
       <Group>
         <Row icon={Target} label="Main goal" value={goal === 'maintain' ? (s.goal === 'lose' ? 'Balanced eating' : 'Maintain') : `${goal === 'gain' ? 'Gain to' : 'Lose to'} ${s.goalWeight} lb`} onClick={() => setSheet('goal')} />
@@ -92,10 +95,12 @@ export function Profile({ today }: { today: DateKey }) {
         <Row icon={UserRound} label="Name and age" value={`${s.name.length > 12 ? `${s.name.slice(0, 11)}…` : s.name}, ${age}`} onClick={() => setSheet('about')} />
         <Row icon={Ruler} label="Height" value={<HeightText cm={s.heightCm} />} onClick={() => setSheet('about')} />
         <Row icon={Leaf} label="How you eat" value={s.diet === 'none' ? 'Everything' : `${s.diet === 'vegan' ? 'Vegan' : 'Vegetarian'}${s.vegDays.length === 7 ? '' : `, ${s.vegDays.length > 3 ? `${s.vegDays.length} days` : s.vegDays.map((d) => WEEK[d]).join(', ')}`}`} onClick={() => setSheet('diet')} />
-        <Row icon={ListChecks} label="Daily boxes" value={CHECKLIST.filter((c) => s.checklist[c.id]).length} onClick={() => setSheet('checklist')} />
+        <Row icon={Globe} label="Background" value={(s.background?.length ?? 0) > 1 ? `${s.background![0]} +${s.background!.length - 1}` : s.background?.[0] ?? 'Not set'} onClick={() => setSheet('background')} />
         <Row icon={Pencil} label="My foods" value={data.foods.length} onClick={() => setSheet('foods')} />
       </Group>
 
+      </div>
+      <div>
       <GroupLabel>Learn</GroupLabel>
       <Group>
         <Row icon={Lightbulb} label="Food tips" onClick={() => setSheet('tips')} />
@@ -107,7 +112,7 @@ export function Profile({ today }: { today: DateKey }) {
         <Segmented<ThemeMode> label="Theme" value={s.theme} onChange={(theme) => updateSettings({ theme })} options={[{ id: 'auto', label: 'Auto' }, { id: 'light', label: 'Light' }, { id: 'dark', label: 'Dark' }]} />
         <p className="flex items-center gap-2 px-2 pt-3 pb-1 text-[14px] text-muted">
           {s.theme === 'auto' ? <Smartphone size={16} /> : s.theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}
-          {s.theme === 'auto' ? 'Follows your phone, dark at night.' : s.theme === 'light' ? 'Always light.' : 'Always dark.'}
+          {s.theme === 'auto' ? 'Follows your device, dark at night.' : s.theme === 'light' ? 'Always light.' : 'Always dark.'}
         </p>
       </Card>
 
@@ -118,8 +123,10 @@ export function Profile({ today }: { today: DateKey }) {
         <Row icon={Trash2} label="Delete my account" danger onClick={() => setSheet('delete')} />
       </Group>
       <p className="mt-4 px-1 text-[14px] leading-relaxed text-muted">
-        Only you can see what you log and your photos. When you use the AI, the photo, text or food summary goes to OpenAI with your age, gender, goal and diet, never your name or email. Food data: USDA FoodData Central.
+        Only you can see what you log and your photos. When you use the AI, the photo, text or food summary goes to OpenAI with your age, gender, goal, diet and background, never your name or email. Recipe links are opened by our server. Food data: USDA FoodData Central, plus our own estimates for home cooking it doesn’t cover.
       </p>
+      </div>
+      </div>
 
       <Sheet open={sheet === 'about'} onClose={close} title="About you"><AboutForm onDone={close} /></Sheet>
       <Sheet open={sheet === 'goal'} onClose={close} title="Main goal"><GoalForm onDone={close} /></Sheet>
@@ -140,12 +147,7 @@ export function Profile({ today }: { today: DateKey }) {
           </div>
         )}
       </Sheet>
-      <Sheet open={sheet === 'checklist'} onClose={close} title="Daily boxes">
-        <p className="mb-3 text-[15px] leading-relaxed text-muted">Your streak counts the main meals, snack and smoothie you switch on here. The others are just for you.</p>
-        <div className="divide-y divide-line">
-          {CHECKLIST.map((c) => <Switch key={c.id} label={c.label} on={s.checklist[c.id]} set={(v) => updateSettings({ checklist: { ...s.checklist, [c.id]: v } })} />)}
-        </div>
-      </Sheet>
+      <BackgroundSheet open={sheet === 'background'} onClose={close} />
       <Sheet open={sheet === 'foods'} onClose={close} title="My foods"><MyFoods /></Sheet>
       <Sheet open={sheet === 'tips'} onClose={close} title="Food tips"><TipList tips={FOOD_TIPS.filter((t) => !t.goal || t.goal === goal)} /></Sheet>
       <Sheet open={sheet === 'supplements'} onClose={close} title="Supplements">

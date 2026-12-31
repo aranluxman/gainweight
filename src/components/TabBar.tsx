@@ -5,7 +5,7 @@ import { landing, rubber, spring } from '../lib/lens';
 /** Profile isn't in the bar: it opens from your picture, top right. */
 export type Tab = 'home' | 'meals' | 'coach' | 'progress' | 'profile';
 
-const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
+export const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: 'home', label: 'Home', icon: House },
   { id: 'meals', label: 'Meals', icon: Utensils },
   { id: 'coach', label: 'Coach', icon: Sparkles },
@@ -133,7 +133,7 @@ export function TabBar({ tab, onChange, onAdd }: { tab: Tab; onChange: (t: Tab) 
     ));
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4" style={{ paddingBottom: 'max(14px, calc(var(--safe-b) - 6px))' }}>
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-4 lg:hidden" style={{ paddingBottom: 'max(14px, calc(var(--safe-b) - 6px))' }}>
       <span aria-hidden className="edge-fade absolute inset-x-0 bottom-0 h-20" />
       <div className="relative mx-auto flex max-w-[488px] items-center gap-3">
         <nav

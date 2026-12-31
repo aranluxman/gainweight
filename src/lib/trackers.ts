@@ -1,9 +1,10 @@
 /** The goals people pick to follow on Home and Progress. */
 import type { AppData, DateKey, DayLog, Goal, Settings, WeighIn } from './types';
 import { addDays, weekDays, weekStart } from './dates';
-import { dayGoal, dayTotals, gainStats, isDayComplete, macroGoals, requiredItems, round1 } from './logic';
+import { dayGoal, dayTotals, gainStats, isDayComplete, macroGoals, round1 } from './logic';
 import { MICROS, microGoals, microTotals, tidy } from './nutrients';
 import { ageNow, safeGoal } from './plan';
+import { MAIN_MEALS } from './seed';
 
 export interface TrackerInfo {
   id: string;
@@ -16,7 +17,7 @@ export const TRACKERS: TrackerInfo[] = [
   { id: 'calories', name: 'Calories', hint: 'Land on your daily calorie goal' },
   { id: 'protein', name: 'Protein', hint: 'Reach your protein goal' },
   { id: 'vitamins', name: 'All vitamins', hint: 'How many of the 12 you filled' },
-  { id: 'meals', name: 'Meals', hint: 'Tick every main meal' },
+  { id: 'meals', name: 'Meals', hint: 'Tick breakfast, lunch and dinner' },
   ...MICROS.map((m) => ({ id: m.id, name: m.name, hint: m.does })),
   { id: 'carbs', name: 'Carbs', hint: 'Reach your carb goal' },
   { id: 'fat', name: 'Fat', hint: 'Reach your fat goal' },
@@ -59,8 +60,7 @@ export function trackerDay(id: string, day: DayLog | undefined, s: Settings): Tr
       return { value: full, goal: MICROS.length, unit: 'full', hit: full >= 9 };
     }
     case 'meals': {
-      const items = requiredItems(s);
-      return { value: items.filter((i) => day?.checks[i]).length, goal: items.length, unit: 'meals', hit: isDayComplete(day, items) };
+      return { value: MAIN_MEALS.filter((i) => day?.checks[i]).length, goal: MAIN_MEALS.length, unit: 'meals', hit: isDayComplete(day) };
     }
     case 'eggs':
       return reach((day?.food ?? []).reduce((n, f) => n + (f.eggs ?? 0), 0), 3, 'eggs');

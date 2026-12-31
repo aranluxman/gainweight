@@ -1,5 +1,4 @@
-export type MealId = 'breakfast' | 'snack' | 'lunch' | 'smoothie' | 'dinner' | 'evening';
-export type ChecklistId = MealId | 'workout' | 'sleep';
+export type MealId = 'breakfast' | 'snack' | 'lunch' | 'dinner';
 export type RecipeCategory = 'breakfast' | 'lunch' | 'dinner' | 'snacks' | 'smoothies';
 export type ThemeMode = 'auto' | 'light' | 'dark';
 
@@ -45,7 +44,7 @@ export interface Activity {
 }
 
 export interface DayLog {
-  checks: Partial<Record<ChecklistId, boolean>>;
+  checks: Partial<Record<MealId, boolean>>;
   food: FoodEntry[];
   activities?: Activity[];
   /** Extra photos added to a meal by hand. */
@@ -74,6 +73,8 @@ export interface Recipe extends Nutrition {
   photo?: string;
   /** YouTube video id */
   video?: string;
+  /** The website it's from */
+  link?: string;
 }
 
 export interface WeighIn {
@@ -99,13 +100,14 @@ export interface Settings {
   /** Are eggs fine on vegetarian days? */
   vegEggs: boolean;
   heardFrom: string;
+  /** Up to 3, e.g. "Sri Lankan". Empty means they skipped it, missing means nobody asked yet. */
+  background?: string[];
   /** Profile photo, in storage */
   avatar?: string;
   calorieGoal: number;
   proteinGoal: number;
   /** Pounds a week, negative when losing */
   weeklyGoal: number;
-  checklist: Record<ChecklistId, boolean>;
   theme: ThemeMode;
   /** Names of foods from the list that sit on top of Log food. */
   starred: string[];

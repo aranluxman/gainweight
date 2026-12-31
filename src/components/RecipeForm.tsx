@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ChevronRight, LoaderCircle, PencilLine, Video } from 'lucide-react';
+import { Camera, ChevronRight, Link, LoaderCircle, PencilLine, Video } from 'lucide-react';
 import { Sheet } from './Sheet';
 import { Chip, Field, IconTile, PrimaryButton, SecondaryButton, inputClass } from './ui';
 import { usePicker } from './Photo';
 import { aiError, askRecipe, codeOf, shrinkPhoto, youtubeId, type RecipeDraft } from '../lib/ai';
+import { publicUrl, siteName } from '../lib/links';
 import { useStore } from '../state/store';
 import { CATEGORIES } from '../lib/seed';
 import { uid } from '../lib/id';
@@ -20,7 +21,13 @@ interface Props {
   onSave: (r: Recipe) => void;
 }
 
-type Stage = 'pick' | 'video' | 'working' | 'form';
+/** Problems with what was typed, before the AI is asked. */
+const BAD_LINK: Record<string, [string, string]> = {
+  'not-link': ['That’s not a web link', 'Copy it from the address bar of the page.'],
+  'not-youtube': ['That’s not a YouTube link', 'Open the video, tap Share, then Copy link.'],
+};
+
+type Stage = 'pick' | 'video' | 'site' | 'working' | 'form';
 
 export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: Props) {
   const [name, setName] = useState('');
@@ -38,6 +45,10 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
   const { addPhoto } = useStore();
   const [stage, setStage] = useState<Stage>('form');
   const [link, setLink] = useState('');
+  /** The website it's from, once it's checked. */
+  const [site, setSite] = useState<string>();
+  /** What they want to call it. Beats the name the AI finds. */
+  const [title, setTitle] = useState('');
   const [pasted, setPasted] = useState('');
   const [error, setError] = useState('');
   /** What the AI wrote, so its vitamins stay as long as the food does. */
@@ -58,7 +69,7 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
   });
 
   /** Lets the AI fill in the form. You check it before it's saved. */
-  const write = async (input: { image?: string; video?: string; text?: string }, back: Stage) => {
+  const write = async (input: { image?: string; video?: string; link?: string; text?: string }, back: Stage) => {
     call.current?.abort();
     const me = (call.current = new AbortController());
     setError('');
@@ -66,8 +77,9 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
     try {
       const r = await askRecipe(input, me.signal);
       if (me.signal.aborted) return;
-      setDraft(r);
-      fill(r);
+      const named = { ...r, name: title.trim() || r.name };
+      setDraft(named);
+      fill(named);
       setStage('form');
     } catch (err) {
       if (me.signal.aborted) return;
@@ -75,9 +87,21 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
       setStage(back);
     }
   };
+  /** A website, or a YouTube link that landed in the wrong box. */
+  const bySite = (ai: boolean) => {
+    const id = youtubeId(link);
+    const url = publicUrl(link.trim())?.href;
+    if (!url && !id) return setError('not-link');
+    setVideo(id ?? undefined);
+    setSite(id ? undefined : url);
+    if (ai) return void write(id ? { video: id, text: pasted.trim() || undefined } : { link: url, text: pasted.trim() || undefined }, 'site');
+    setError('');
+    setName(title.trim() || (id ? '' : siteName(url!)));
+    setStage('form');
+  };
   const byLink = () => {
     const id = youtubeId(link);
-    if (!id) return setError('link');
+    if (!id) return setError('not-youtube');
     setVideo(id);
     void write({ video: id, text: pasted.trim() || undefined }, 'video');
   };
@@ -101,6 +125,8 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
     setError('');
     setDraft(null);
     setPhoto(undefined);
+    setTitle('');
+    setSite(recipe?.link);
     setVideo(recipe?.video);
     setName(recipe?.name ?? '');
     setCategory(recipe?.category ?? defaultCategory);
@@ -145,6 +171,7 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
       color,
       photo: photo ? addPhoto('recipes', photo) : recipe?.photo,
       video,
+      link: site,
     });
   };
 
@@ -164,16 +191,34 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
       {picker.field}
       {error && (
         <div role="alert" className="mb-4 rounded-[20px] bg-danger-soft p-4 text-danger">
-          <p className="text-[16px] font-semibold">{error === 'link' ? 'That’s not a YouTube link' : aiError(error)[0]}</p>
-          <p className="mt-0.5 text-[15px] leading-snug">{error === 'link' ? 'Open the video, tap Share, then Copy link.' : aiError(error)[1]}</p>
+          <p className="text-[16px] font-semibold">{(BAD_LINK[error] ?? aiError(error))[0]}</p>
+          <p className="mt-0.5 text-[15px] leading-snug">{(BAD_LINK[error] ?? aiError(error))[1]}</p>
         </div>
       )}
       {stage === 'pick' && (
         <div className="space-y-3 pb-3">
+          <Way icon={Link} color="#3b82f6" title="Website link" sub="Paste a link and name it. AI copies the recipe from the page." onClick={() => { setError(''); setStage('site'); }} />
           <Way icon={Camera} color="#f97316" title="Photo of a recipe" sub="A cookbook page, a screenshot or a dish. AI writes it down." onClick={picker.open} />
           <Way icon={Video} color="#e0676a" title="YouTube video" sub="Paste the link and watch it here. AI drafts the recipe." onClick={() => { setError(''); setStage('video'); }} />
           <Way icon={PencilLine} color="#22c55e" title="Write it myself" sub="Type it in" onClick={() => { setError(''); setStage('form'); }} />
         </div>
+      )}
+      {stage === 'site' && (
+        <form onSubmit={(e) => { e.preventDefault(); bySite(true); }} className="space-y-4 pb-3">
+          <Field label="Link">
+            <input value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" autoCapitalize="none" autoCorrect="off" placeholder="https://…" className={inputClass} autoFocus required />
+          </Field>
+          <Field label="Name (optional)" hint="Call it whatever you like. You can rename it later too.">
+            <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} placeholder="e.g. Amma’s chicken curry" className={inputClass} />
+          </Field>
+          {error && error !== 'not-link' && (
+            <Field label="Recipe text (optional)" hint="Copy it from the page and paste it here.">
+              <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={5} maxLength={5000} className={inputClass} />
+            </Field>
+          )}
+          <PrimaryButton type="submit">Read the recipe with AI</PrimaryButton>
+          <SecondaryButton className="w-full" onClick={() => bySite(false)}>Just save the link</SecondaryButton>
+        </form>
       )}
       {stage === 'video' && (
         <form onSubmit={(e) => { e.preventDefault(); byLink(); }} className="space-y-4 pb-3">
@@ -184,7 +229,7 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
             <textarea value={pasted} onChange={(e) => setPasted(e.target.value)} rows={5} maxLength={5000} className={inputClass} />
           </Field>
           <PrimaryButton type="submit">Draft the recipe</PrimaryButton>
-          <SecondaryButton className="w-full" onClick={() => { const id = youtubeId(link); if (!id) return setError('link'); setError(''); setVideo(id); setStage('form'); }}>Save the video without AI</SecondaryButton>
+          <SecondaryButton className="w-full" onClick={() => { const id = youtubeId(link); if (!id) return setError('not-youtube'); setError(''); setVideo(id); setStage('form'); }}>Save the video without AI</SecondaryButton>
         </form>
       )}
       {stage === 'working' && (
@@ -207,6 +252,7 @@ export function RecipeForm({ open, onClose, recipe, defaultCategory, onSave }: P
         <Field label="Name">
           <input value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="e.g. Nutella banana wrap" required />
         </Field>
+        {site && <p className="-mt-1 flex min-w-0 items-center gap-1.5 px-1 text-[14px] text-muted"><Link size={15} className="shrink-0" /> <span className="truncate">{siteName(site)}</span></p>}
         <Field label="Category" group>
           <div className="flex flex-wrap gap-2">
             {CATEGORIES.map((c) => (

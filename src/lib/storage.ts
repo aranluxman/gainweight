@@ -1,6 +1,7 @@
 /** Shapes what's saved: a copy on the phone so the app opens instantly and works offline, and rows for Supabase. */
-import type { AppData, DateKey, DayLog, Food, PrepState, Recipe, Settings, WeighIn } from './types';
-import { defaultSettings, SEED_RECIPES } from './seed';
+import type { AppData, DateKey, DayLog, Food, FridgeItem, MealId, PrepState, Recipe, Settings, WeighIn } from './types';
+import { defaultSettings, mealOf, SEED_RECIPES } from './seed';
+import { cleanBackgrounds } from './background';
 import { emptyPrep } from './prep';
 import { emptyDay } from './logic';
 
@@ -22,7 +23,8 @@ export function readCache(userId: string): Cached | null {
   try {
     const c = JSON.parse(localStorage.getItem(key(userId)) ?? 'null') as Cached | null;
     if (!c?.data?.settings) return null;
-    return { data: { ...c.data, settings: fillSettings(c.data.settings), recipes: mergeRecipes(c.data as unknown as Library) }, dirty: Array.isArray(c.dirty) ? c.dirty : [] };
+    const days = Object.fromEntries(Object.entries(c.data.days ?? {}).map(([k, d]) => [k, fromDay(d)]));
+    return { data: { settings: fillSettings(c.data.settings), days, weighIns: c.data.weighIns ?? [], ...fromLibrary(c.data as unknown as Library) }, dirty: Array.isArray(c.dirty) ? c.dirty : [] };
   } catch {
     return null;
   }
@@ -107,17 +109,32 @@ export function mergeRecipes(lib: Partial<Library> | null | undefined): Recipe[]
 export const fromLibrary = (lib: Partial<Library> | null | undefined): Pick<AppData, 'foods' | 'recipes' | 'prep'> => ({
   foods: Array.isArray(lib?.foods) ? lib.foods : [],
   recipes: mergeRecipes(lib),
-  prep: { ...emptyPrep(), ...(lib?.prep ?? {}) },
+  prep: { ...emptyPrep(), ...(lib?.prep ?? {}), fridge: (lib?.prep?.fridge ?? []).map((f): FridgeItem => ({ ...f, meal: mealOf(f.meal) })) },
 });
 
-export const fromDay = (raw: Partial<DayLog> | null): DayLog => ({ ...emptyDay(), ...(raw ?? {}) });
+/** Days logged before there were four meals keep everything: food, photos and ticks move to the snack. */
+export function fromDay(raw: Partial<DayLog> | null): DayLog {
+  const day: DayLog = { ...emptyDay(), ...(raw ?? {}) };
+  const out: DayLog = { ...day, checks: {}, food: day.food.map((f) => ({ ...f, meal: mealOf(f.meal) })) };
+  for (const [id, on] of Object.entries(day.checks)) {
+    // Sleep and training were boxes too. They're gone, and they were never meals.
+    if (id === 'sleep' || id === 'workout') continue;
+    out.checks[mealOf(id)] = on || out.checks[mealOf(id)] || false;
+  }
+  if (day.photos) {
+    const photos: Partial<Record<MealId, string[]>> = {};
+    for (const [id, list] of Object.entries(day.photos)) photos[mealOf(id)] = [...(photos[mealOf(id)] ?? []), ...(list ?? [])];
+    out.photos = photos;
+  }
+  return out;
+}
 
 /* ---------- Settings <-> the profiles table ---------- */
 
 /** Fills in settings added in later versions of the app. */
 export function fillSettings(s: Partial<Settings>): Settings {
-  const base = defaultSettings();
-  return { ...base, ...s, checklist: { ...base.checklist, ...(s.checklist ?? {}) } };
+  const { checklist: _old, ...rest } = s as Partial<Settings> & { checklist?: unknown };
+  return { ...defaultSettings(), ...rest, ...(rest.background ? { background: cleanBackgrounds(rest.background) } : {}) };
 }
 
 export interface ProfileRow {

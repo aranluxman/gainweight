@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Activity, AppData, ChecklistId, DateKey, DayLog, Food, FoodEntry, FridgeItem, MealId, PrepState, Recipe, Settings } from '../lib/types';
+import type { Activity, AppData, DateKey, DayLog, Food, FoodEntry, FridgeItem, MealId, PrepState, Recipe, Settings } from '../lib/types';
 import { changedKeys, clearCache, freshData, mergeRemote, readCache, writeCache } from '../lib/storage';
 import { deleteAccount, pullAll, pushKeys, savePhoto, supabase, type PhotoKind } from '../lib/cloud';
 import { addEntry, emptyDay, removeEntry } from '../lib/logic';
@@ -14,7 +14,7 @@ interface Store {
   data: AppData;
   user: User;
   sync: SyncStatus;
-  toggleCheck: (date: DateKey, id: ChecklistId) => boolean;
+  toggleCheck: (date: DateKey, id: MealId) => boolean;
   /** Logs food and ticks the meal if it's a real one. Returns an undo. */
   addFood: (date: DateKey, entry: Omit<FoodEntry, 'id'>) => () => void;
   /** Removes a logged food. Returns an undo. */
@@ -246,7 +246,7 @@ export function StoreProvider({ user, children, loading, failed, onboarding }: P
         update(stock(-1));
         updateDay(date, (day) => {
           const next = addEntry(day, { id, meal, name, calories, protein, carbs, fat, eggs, micros, portion: 'Meal prep' });
-          return meal === 'breakfast' || meal === 'lunch' || meal === 'smoothie' ? { ...next, checks: { ...next.checks, [meal]: true } } : next;
+          return { ...next, checks: { ...next.checks, [meal]: true } };
         });
         return () => {
           update(stock(1));

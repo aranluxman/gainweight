@@ -76,6 +76,7 @@
 
   -webkit-tap-highlight-color: transparent;
   --tabbar-h: 68px;
+  --side-w: 236px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
@@ -154,6 +155,29 @@ select {
 }
 .press:active {
   transform: scale(0.97);
+}
+
+/*
+ * The page. One column on a phone, two on an iPad, two wider ones next to the side menu on a laptop.
+ * Each column stays about as wide as a phone, so everything inside looks the way it was drawn.
+ */
+.page {
+  width: 100%;
+  max-width: 520px;
+  margin-inline: auto;
+  padding: var(--safe-t) 20px calc(var(--tabbar-h) + var(--safe-b) + 40px);
+}
+@media (min-width: 768px) {
+  .page { max-width: 900px; padding-inline: 32px; }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 28px; align-items: start; }
+  .two > .side { grid-column: 2; }
+  .two > .wide { grid-column: 1 / -1; }
+  /* Headings at the top of a column line up with the card next to them. */
+  .two > .side > .section-title:first-child { margin-top: 0; }
+}
+@media (min-width: 1024px) {
+  .page { max-width: 1120px; padding-bottom: 56px; }
+  main.page { margin-left: calc(var(--side-w) + max(0px, (100vw - var(--side-w) - 1120px) / 2)); width: calc(100% - var(--side-w)); }
 }
 
 /* Soft pastel sky behind the top of every page. Scrolls away with the content. */

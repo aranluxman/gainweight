@@ -3,7 +3,10 @@ import { TabBar, type Tab } from './components/TabBar';
 import { AddFoodSheet } from './components/AddFoodSheet';
 import { AddMenu } from './components/AddMenu';
 import { AiSheet, type AiInput } from './components/AiSheet';
+import { CoachChat } from './components/CoachChat';
+import { EatNext, MenuScan } from './components/Ideas';
 import { MealSheet } from './components/MealSheet';
+import { SideNav } from './components/SideNav';
 import { Home, useSelectedDay } from './pages/Home';
 import { Coach } from './pages/Coach';
 import { Meals, type MealsView } from './pages/Meals';
@@ -33,6 +36,9 @@ export default function App() {
   const [add, setAdd] = useState<{ open: boolean; meal?: MealId; n: number }>({ open: false, n: 0 });
   const [menu, setMenu] = useState<{ open: boolean; meal?: MealId }>({ open: false });
   const [ai, setAi] = useState<{ open: boolean; input: AiInput; meal?: MealId; n: number }>({ open: false, input: {}, n: 0 });
+  const [order, setOrder] = useState<{ open: boolean; files: File[]; n: number }>({ open: false, files: [], n: 0 });
+  const [talk, setTalk] = useState(false);
+  const [ideas, setIdeas] = useState(false);
   const [typed, setTyped] = useState('');
   const [meal, setMeal] = useState<{ open: boolean; id: MealId; date: DateKey; chat?: boolean }>({ open: false, id: 'dinner', date: today });
 
@@ -71,15 +77,14 @@ export default function App() {
     <>
       <div className="sky" aria-hidden />
       <main
-        className="relative mx-auto w-full max-w-[520px] px-5"
-        style={{ paddingTop: 'var(--safe-t)', paddingBottom: 'calc(var(--tabbar-h) + var(--safe-b) + 40px)' }}
+        className="page relative"
       >
         <div key={tab} className="fade-up">
           {tab === 'home' && (
-            <Home today={today} date={date} onDate={setDate} onAdd={openMenu} onMeal={(id, chat) => setMeal({ open: true, id, date, chat })} typed={typed} onTyped={setTyped} onTell={() => openAi({ text: typed.trim() })} onGo={(to) => (to === 'prep' ? go('meals', 'prep') : go(to))} />
+            <Home today={today} date={date} onDate={setDate} onAdd={openMenu} onMeal={(id, chat) => setMeal({ open: true, id, date, chat })} typed={typed} onTyped={setTyped} onTell={() => openAi({ text: typed.trim() })} onNext={() => setIdeas(true)} onGo={(to) => (to === 'prep' ? go('meals', 'prep') : go(to))} />
           )}
           {tab === 'meals' && <Meals today={today} view={view} onView={(v) => go('meals', v)} />}
-          {tab === 'coach' && <Coach today={today} onAdd={() => openMenu()} />}
+          {tab === 'coach' && <Coach today={today} onAdd={() => openMenu()} onChat={() => setTalk(true)} onNext={() => setIdeas(true)} />}
           {tab === 'progress' && (
             <Suspense fallback={<div className="h-[60vh]" />}>
               <Progress today={today} />
@@ -88,6 +93,7 @@ export default function App() {
           {tab === 'profile' && <Profile today={today} />}
         </div>
       </main>
+      <SideNav tab={tab} onChange={go} onAdd={() => openMenu()} />
       <TabBar tab={tab} onChange={go} onAdd={() => openMenu()} />
       <MealSheet
         key={`${meal.date}-${meal.id}`}
@@ -99,7 +105,10 @@ export default function App() {
         onClose={() => setMeal((m) => ({ ...m, open: false }))}
         onAdd={() => openMenu(meal.id)}
       />
-      <AddMenu open={menu.open} onClose={() => setMenu((m) => ({ ...m, open: false }))} onPhotos={(files) => openAi({ files }, menu.meal)} onLog={() => openAdd(menu.meal)} />
+      <CoachChat open={talk} onClose={() => setTalk(false)} today={today} />
+      <EatNext open={ideas} onClose={() => setIdeas(false)} today={today} />
+      {order.n > 0 && <MenuScan key={`order${order.n}`} open={order.open} files={order.files} today={today} onClose={() => setOrder((o) => ({ ...o, open: false }))} />}
+      <AddMenu open={menu.open} onClose={() => setMenu((m) => ({ ...m, open: false }))} onPhotos={(files) => openAi({ files }, menu.meal)} onMenu={(files) => { setMenu({ open: false }); setOrder((o) => ({ open: true, files, n: o.n + 1 })); }} onLog={() => openAdd(menu.meal)} />
       <AddFoodSheet key={add.n} open={add.open} onClose={() => setAdd((a) => ({ ...a, open: false }))} date={addDate} today={today} meal={add.meal} />
       {ai.n > 0 && (
         <AiSheet

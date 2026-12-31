@@ -3,7 +3,7 @@ import { CalendarClock, Check, ChevronRight, Scale, SlidersHorizontal, TrendingD
 import { CartesianGrid, Line, LineChart, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
-import { bestStreak, computeStreak, consistencyGrid, daysSinceWeighIn, gainStats, goalWeightAt, requiredItems, round1, twoWeekChange, weightSeries } from '../lib/logic';
+import { bestStreak, computeStreak, consistencyGrid, daysSinceWeighIn, gainStats, goalWeightAt, round1, twoWeekChange, weightSeries } from '../lib/logic';
 import { ageNow, GOAL_LABEL, safeGoal } from '../lib/plan';
 import { trackerInfo, trackerWeek, weightNote, weightProgress } from '../lib/trackers';
 import { CustomizeGoals } from '../components/Goals';
@@ -34,9 +34,8 @@ export function Progress({ today }: { today: DateKey }) {
   const sinceWeighIn = daysSinceWeighIn(settings, weighIns, today);
   const weighedToday = weighIns.some((w) => w.date === today);
   const grid = consistencyGrid(data, today, 4);
-  const required = requiredItems(settings);
-  const streak = computeStreak(data.days, required, today);
-  const best = Math.max(streak, bestStreak(data.days, required));
+  const streak = computeStreak(data.days, today);
+  const best = Math.max(streak, bestStreak(data.days));
   const goalNow = goalWeightAt(settings, today);
 
   const chart = useMemo(() => {
@@ -100,6 +99,8 @@ export function Progress({ today }: { today: DateKey }) {
         </button>
       )}
 
+      <div className="two md:grid-rows-[auto_1fr]">
+      <div>
       <Trends today={today} />
 
       <SectionTitle right={<span className="text-[15px] text-muted">This week</span>}>Your goals</SectionTitle>
@@ -109,6 +110,9 @@ export function Progress({ today }: { today: DateKey }) {
       <SecondaryButton className="mt-3 w-full" onClick={() => setCustomize(true)}><SlidersHorizontal size={18} /> Customize goals</SecondaryButton>
       <CustomizeGoals open={customize} onClose={() => setCustomize(false)} />
 
+      </div>
+
+      <div className="side md:row-span-2 md:row-start-1">
       <SectionTitle>Weight</SectionTitle>
       {note && (
         <div className="mb-3 flex items-start gap-3.5 rounded-[26px] bg-orange-soft p-4">
@@ -242,6 +246,9 @@ export function Progress({ today }: { today: DateKey }) {
         </>
       )}
 
+      </div>
+
+      <div className="md:col-start-1">
       <SectionTitle right={<span className="num text-[15px] text-muted">Best streak {best} {best === 1 ? 'day' : 'days'}</span>}>Consistency</SectionTitle>
       <Card className="p-5">
         <div className="grid grid-cols-7 gap-2 pb-2">
@@ -278,6 +285,8 @@ export function Progress({ today }: { today: DateKey }) {
           <Legend className="bg-track" label="Not finished" />
         </div>
       </Card>
+      </div>
+      </div>
 
       <Sheet open={sheet} onClose={() => setSheet(false)} title="Weekly weigh-in">
         <form onSubmit={save} className="space-y-4 pt-1">

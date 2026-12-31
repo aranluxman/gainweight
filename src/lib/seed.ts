@@ -1,29 +1,20 @@
-import type { ChecklistId, Goal, MealId, Recipe, RecipeCategory, Settings } from './types';
+import type { Goal, MealId, Recipe, RecipeCategory, Settings } from './types';
 import recipes from '../data/recipes.json';
 import { todayKey } from './dates';
 
-export const MEALS: { id: MealId; label: string; short: string }[] = [
-  { id: 'breakfast', label: 'Breakfast', short: 'Breakfast' },
-  { id: 'snack', label: 'Snack', short: 'Snack' },
-  { id: 'lunch', label: 'Lunch', short: 'Lunch' },
-  { id: 'smoothie', label: 'Smoothie', short: 'Smoothie' },
-  { id: 'dinner', label: 'Dinner', short: 'Dinner' },
-  { id: 'evening', label: 'Evening Snack', short: 'Evening' },
+/** The four boxes on Home, in the order of the day. */
+export const MEALS: { id: MealId; label: string; short: string; sub: string }[] = [
+  { id: 'breakfast', label: 'Breakfast', short: 'Breakfast', sub: 'Protein and something filling' },
+  { id: 'lunch', label: 'Lunch', short: 'Lunch', sub: 'Half the plate veg, plus protein and carbs' },
+  { id: 'snack', label: 'Snack', short: 'Snack', sub: 'Fruit, nuts, yogurt or a sandwich' },
+  { id: 'dinner', label: 'Dinner', short: 'Dinner', sub: 'Protein, carbs and two kinds of veg' },
 ];
 
-export const CHECKLIST: { id: ChecklistId; label: string; sub: string }[] = [
-  { id: 'breakfast', label: 'Breakfast', sub: 'Protein and something filling' },
-  { id: 'snack', label: 'Snack', sub: 'Fruit, nuts, yogurt or a sandwich' },
-  { id: 'lunch', label: 'Lunch', sub: 'Half the plate veg, plus protein and carbs' },
-  { id: 'smoothie', label: 'Smoothie', sub: 'Easy calories, good after training' },
-  { id: 'dinner', label: 'Dinner', sub: 'Protein, carbs and two kinds of veg' },
-  { id: 'evening', label: 'Evening snack', sub: 'Something light before bed' },
-  { id: 'workout', label: 'Moved my body', sub: 'Training, a walk, anything that counts' },
-  { id: 'sleep', label: 'Slept well', sub: '8 hours or more last night' },
-];
+/** The app used to have a smoothie and an evening box. What was logged there is a snack now. */
+export const mealOf = (id: string): MealId => MEALS.find((m) => m.id === id)?.id ?? 'snack';
 
-/** Meal boxes that make a day "complete" (when they are switched on in Settings). */
-export const STREAK_ITEMS: ChecklistId[] = ['breakfast', 'snack', 'lunch', 'smoothie', 'dinner'];
+/** Meals that make a day "complete". The snack is a bonus, so skipping it never breaks a streak. */
+export const MAIN_MEALS: MealId[] = ['breakfast', 'lunch', 'dinner'];
 
 export const CATEGORIES: { id: RecipeCategory; label: string }[] = [
   { id: 'breakfast', label: 'Breakfast' },
@@ -52,7 +43,6 @@ export function defaultSettings(): Settings {
     calorieGoal: 2200,
     proteinGoal: 80,
     weeklyGoal: 0,
-    checklist: { breakfast: true, snack: false, lunch: true, smoothie: false, dinner: true, evening: false, workout: true, sleep: true },
     theme: 'auto',
     starred: ['Boiled egg', 'Whole wheat bread', 'White rice, cooked', 'Broccoli, steamed', 'Apple', 'Banana', 'Water'],
     trackers: ['weight', 'calories', 'vitamins', 'fiber'],
@@ -148,26 +138,27 @@ export function categoriesForHour(hour: number): RecipeCategory[] {
 
 /** Which meal a logged recipe lands under. */
 export function mealForCategory(cat: RecipeCategory, hour: number): MealId {
-  switch (cat) {
-    case 'breakfast':
-      return 'breakfast';
-    case 'lunch':
-      return 'lunch';
-    case 'dinner':
-      return 'dinner';
-    case 'smoothies':
-      return 'smoothie';
-    case 'snacks':
-      return hour >= 19 ? 'evening' : 'snack';
-  }
+  if (cat === 'smoothies') return hour < 11 ? 'breakfast' : 'snack';
+  return cat === 'snacks' ? 'snack' : cat;
 }
 
-/** Best-guess meal for "now", used as the default in Add Food. */
+/**
+ * The meal it is right now, so nobody has to pick one: breakfast in the morning, lunch around noon,
+ * a snack around 4, dinner around 6. Late at night counts as a snack.
+ */
 export function mealForHour(hour: number): MealId {
-  if (hour < 10) return 'breakfast';
-  if (hour < 12) return 'snack';
+  if (hour < 4) return 'snack';
+  if (hour < 11) return 'breakfast';
   if (hour < 15) return 'lunch';
-  if (hour < 17) return 'smoothie';
-  if (hour < 20) return 'dinner';
-  return 'evening';
+  if (hour < 17) return 'snack';
+  if (hour < 21) return 'dinner';
+  return 'snack';
+}
+export const mealNow = () => mealForHour(new Date().getHours());
+
+/** The meal to plan for: this one, or the next one if this one is already eaten. */
+export function mealAhead(now: MealId, eaten: Iterable<MealId>): MealId {
+  if (!new Set(eaten).has(now)) return now;
+  const i = MEALS.findIndex((m) => m.id === now);
+  return MEALS[i + 1]?.id ?? 'snack';
 }

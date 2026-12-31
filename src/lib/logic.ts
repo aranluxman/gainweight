@@ -1,29 +1,21 @@
-import type { AppData, ChecklistId, DateKey, DayLog, FoodEntry, Settings, WeighIn } from './types';
+import type { AppData, DateKey, DayLog, FoodEntry, MealId, Settings, WeighIn } from './types';
 import { addDays, daysBetween, weekDays, weekStart } from './dates';
-import { STREAK_ITEMS } from './seed';
+import { MAIN_MEALS } from './seed';
 
 export const emptyDay = (): DayLog => ({ checks: {}, food: [] });
 
-/** The meal boxes that count towards a complete day, given which ones are switched on. */
-export function requiredItems(settings: Pick<Settings, 'checklist'>): ChecklistId[] {
-  const on = STREAK_ITEMS.filter((id) => settings.checklist[id]);
-  return on.length ? on : STREAK_ITEMS;
-}
-
-export function isDayComplete(day: DayLog | undefined, required: ChecklistId[]): boolean {
-  if (!day) return false;
-  return required.every((id) => day.checks[id] === true);
-}
+/** Breakfast, lunch and dinner are ticked. */
+export const isDayComplete = (day: DayLog | undefined, required: MealId[] = MAIN_MEALS): boolean => !!day && required.every((id) => day.checks[id] === true);
 
 /**
  * Consecutive complete days ending today. If today isn't complete yet,
  * the streak is still "alive" and counts back from yesterday.
  */
-export function computeStreak(days: Record<DateKey, DayLog>, required: ChecklistId[], today: DateKey): number {
-  let cursor = isDayComplete(days[today], required) ? today : addDays(today, -1);
+export function computeStreak(days: Record<DateKey, DayLog>, today: DateKey): number {
+  let cursor = isDayComplete(days[today]) ? today : addDays(today, -1);
   let count = 0;
   // Hard cap protects against pathological loops; 10 years of streak is plenty.
-  while (count < 3650 && isDayComplete(days[cursor], required)) {
+  while (count < 3650 && isDayComplete(days[cursor])) {
     count++;
     cursor = addDays(cursor, -1);
   }
@@ -31,8 +23,8 @@ export function computeStreak(days: Record<DateKey, DayLog>, required: Checklist
 }
 
 /** Longest run of complete days, ever. */
-export function bestStreak(days: Record<DateKey, DayLog>, required: ChecklistId[]): number {
-  const done = new Set(Object.keys(days).filter((k) => isDayComplete(days[k], required)));
+export function bestStreak(days: Record<DateKey, DayLog>): number {
+  const done = new Set(Object.keys(days).filter((k) => isDayComplete(days[k])));
   let best = 0;
   for (const k of done) {
     if (done.has(addDays(k, -1))) continue; // only count from the start of a run
@@ -144,12 +136,11 @@ export type GridCell = { date: DateKey; state: 'done' | 'missed' | 'today' | 'fu
 
 /** Week rows (Mon–Sun) for the consistency grid, newest week last. */
 export function consistencyGrid(data: Pick<AppData, 'days' | 'settings'>, today: DateKey, weeks: number): GridCell[][] {
-  const required = requiredItems(data.settings);
   const thisMonday = weekStart(today);
   return Array.from({ length: weeks }, (_, i) => {
     const monday = addDays(thisMonday, -7 * (weeks - 1 - i));
     return weekDays(monday).map((date): GridCell => {
-      const done = isDayComplete(data.days[date], required);
+      const done = isDayComplete(data.days[date]);
       if (done) return { date, state: 'done' };
       if (date === today) return { date, state: 'today' };
       if (date > today) return { date, state: 'future' };

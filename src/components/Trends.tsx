@@ -36,7 +36,7 @@ export function Trends({ today }: { today: DateKey }) {
 
   return (
     <section aria-label="Trends">
-      <div ref={chips} role="group" aria-label="What to look at" className="no-scrollbar relative -mx-5 flex gap-2 overflow-x-auto px-5 pb-3">
+      <div ref={chips} role="group" aria-label="What to look at" className="no-scrollbar relative -mx-5 flex gap-2 overflow-x-auto px-5 pb-3 md:mx-0 md:rounded-l-full md:px-0">
         {METRICS.map((m) => <Chip key={m.id} active={m.id === id} onClick={() => { setId(m.id); setAt(null); }}>{m.name}</Chip>)}
       </div>
       <Card className="p-5">

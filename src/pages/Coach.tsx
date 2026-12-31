@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, ChevronDown, LoaderCircle, RefreshCw, Sparkles } from 'lucide-react';
+import { ArrowRight, CalendarDays, ChevronDown, ChevronRight, Lightbulb, LoaderCircle, MessageCircle, RefreshCw, Sparkles } from 'lucide-react';
 import { useStore } from '../state/store';
-import { aiError, askCoach, codeOf } from '../lib/ai';
-import { latestReport, type DietReport } from '../lib/cloud';
+import { aiError, askCoach, askRecap, codeOf } from '../lib/ai';
+import { latestRecap, latestReport, type DietReport, type WeekRecap } from '../lib/cloud';
+import { lastWeek } from '../lib/context';
 import { reviewDiet, reviewText, type Finding } from '../lib/review';
 import { maxDiet } from '../lib/diet';
 import { sourcesText, tidy } from '../lib/nutrients';
-import { formatShort } from '../lib/dates';
+import { addDays, formatShort, weekStart } from '../lib/dates';
 import type { DateKey, Diet } from '../lib/types';
-import { Bar, Card, PageHeader, PrimaryButton, ProfileLink, SectionTitle } from '../components/ui';
+import { AiProblem } from '../components/ChatParts';
+import { Bar, Card, PageHeader, PrimaryButton, ProfileLink, SecondaryButton, SectionTitle } from '../components/ui';
 
 /** Fewer than this and an average says nothing. */
 const MIN_DAYS = 2;
 
-export function Coach({ today, onAdd }: { today: DateKey; onAdd: () => void }) {
+export function Coach({ today, onAdd, onChat, onNext }: { today: DateKey; onAdd: () => void; onChat: () => void; onNext: () => void }) {
   const { data } = useStore();
   const [saved, setSaved] = useState<{ date: DateKey; report: DietReport } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,6 +63,19 @@ export function Coach({ today, onAdd }: { today: DateKey; onAdd: () => void }) {
     <div>
       <PageHeader title="AI Coach" right={<ProfileLink />} />
 
+      <button onClick={onChat} className="press flex min-h-[88px] w-full items-center gap-4 rounded-[26px] bg-solid p-5 text-left text-on-solid">
+        <span className="grid size-12 shrink-0 place-items-center rounded-full bg-orange text-orange-ink"><MessageCircle size={24} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[19px] font-bold tracking-[-0.02em]">Chat with your coach</span>
+          <span className="mt-0.5 block text-[15px] leading-snug opacity-75">Ask how your food affects you, or what to change</span>
+        </span>
+        <ChevronRight size={20} className="shrink-0 opacity-60" />
+      </button>
+      <SecondaryButton className="mt-2.5 w-full" onClick={onNext}><Lightbulb size={18} /> What should I eat next?</SecondaryButton>
+
+      <div className="two mt-5">
+      <div>
+      <Recap today={today} />
       {!ready ? (
         <Card className="p-6">
           <p className="title text-[26px] leading-tight font-bold text-balance">Log {missing === MIN_DAYS ? `${MIN_DAYS} days` : 'one more day'} and I’ll read your diet</p>
@@ -82,8 +97,9 @@ export function Coach({ today, onAdd }: { today: DateKey; onAdd: () => void }) {
         </div>
       )}
 
+      </div>
       {ready && (
-        <>
+        <div className="side">
           <SectionTitle right={<span className="text-[15px] text-muted">Last {review.days.length} days</span>}>Your averages</SectionTitle>
           {review.high.length > 0 && (
             <Card className="mb-3 divide-y divide-line px-5">
@@ -106,9 +122,55 @@ export function Coach({ today, onAdd }: { today: DateKey; onAdd: () => void }) {
             {review.unknown > 0 && `${review.unknown} ${review.unknown === 1 ? 'food has' : 'foods have'} no vitamin numbers, so the real totals are higher. `}
             Targets are for your age and gender. This is general guidance, not medical advice.
           </p>
+        </div>
+      )}
+      </div>
+    </div>
+  );
+}
+
+/** Last week in a few sentences. Written once a week, when you ask for it. */
+function Recap({ today }: { today: DateKey }) {
+  const { data } = useStore();
+  const [saved, setSaved] = useState<{ week: DateKey; recap: WeekRecap } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    latestRecap().then(setSaved, () => {});
+  }, []);
+  const week = lastWeek(data, today);
+  const fresh = saved?.week === weekStart(today);
+  const run = async () => {
+    if (!week || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      setSaved(await askRecap(week.text));
+    } catch (err) {
+      setError(codeOf(err));
+    }
+    setBusy(false);
+  };
+  if (!saved && !week) return null;
+  const span = (monday: DateKey) => `${formatShort(addDays(monday, -7))} to ${formatShort(addDays(monday, -1))}`;
+  return (
+    <Card className="mb-3 p-5">
+      <p className="flex items-center gap-1.5 text-[14px] font-medium text-muted"><CalendarDays size={16} className="text-orange" /> Weekly recap · {span(fresh || !week ? saved!.week : weekStart(today))}</p>
+      {saved && (fresh || !week) ? (
+        <div className="fade-up">
+          <p className="mt-2.5 text-[20px] leading-snug font-bold tracking-[-0.02em]">{saved.recap.headline}</p>
+          <dl className="mt-3 space-y-3 text-[16px] leading-relaxed">
+            {([['Went well', saved.recap.well], ['Was low', saved.recap.low], ['Try this week', saved.recap.try]] as const).map(([k, v]) => v && <div key={k}><dt className="text-[14px] font-semibold text-muted">{k}</dt><dd>{v}</dd></div>)}
+          </dl>
+        </div>
+      ) : (
+        <>
+          <p className="mt-2.5 text-[18px] leading-snug font-semibold">Your week is ready to look back on</p>
+          {error && <div className="mt-3"><AiProblem code={error} onRetry={() => void run()} /></div>}
+          {!error && <SecondaryButton className="mt-3.5 w-full" onClick={() => void run()}>{busy ? <><LoaderCircle size={18} className="animate-spin" /> Reading your week</> : 'Get my recap'}</SecondaryButton>}
         </>
       )}
-    </div>
+    </Card>
   );
 }
 

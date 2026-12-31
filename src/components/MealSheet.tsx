@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ImagePlus, LoaderCircle, Plus, Trash2 } from 'lucide-react';
+import { ImagePlus, Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { MEALS } from '../lib/seed';
@@ -18,7 +18,8 @@ import { Macros } from './AddFoodSheet';
 import { DishRow } from './DishRow';
 import { Photo, usePicker } from './Photo';
 import { Sheet } from './Sheet';
-import { PrimaryButton, SecondaryButton } from './ui';
+import { SecondaryButton } from './ui';
+import { AiProblem, AskButton, calm, Mine, Theirs, Thinking } from './ChatParts';
 
 /** Every photo on a meal: the ones food was scanned from, plus any added by hand. */
 export const mealPhotos = (day: DayLog | undefined, meal: MealId): string[] => [
@@ -115,7 +116,7 @@ export function MealSheet({ open, date, today, meal, chatFirst, onClose, onAdd }
       scrollDown();
     }
   };
-  const scrollDown = () => requestAnimationFrame(() => end.current?.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+  const scrollDown = () => requestAnimationFrame(() => end.current?.scrollIntoView({ block: 'end', behavior: calm() ? 'auto' : 'smooth' }));
 
   const addSuggested = (msg: Msg) => {
     const undos = msg.foods!.map(({ meal: _m, ...f }) => addFood(date, { ...f, meal, portion: f.portion || undefined }));
@@ -199,17 +200,15 @@ export function MealSheet({ open, date, today, meal, chatFirst, onClose, onAdd }
       <div className="mt-3 space-y-3" aria-live="polite">
         {!chat.length && !waiting && (
           <div className="space-y-2">
-            {ASK.map((q) => (
-              <button key={q} onClick={() => void send(q)} disabled={!food.length} className="press block min-h-12 w-full rounded-[18px] bg-fill px-4 py-3 text-left text-[15px] font-medium active:bg-fill-2 disabled:opacity-40">{q}</button>
-            ))}
+            {ASK.map((q) => <AskButton key={q} onClick={() => void send(q)} disabled={!food.length}>{q}</AskButton>)}
           </div>
         )}
         {chat.map((m) =>
           m.role === 'user' ? (
-            <p key={m.id} className="ml-auto w-fit max-w-[85%] rounded-[22px] rounded-br-lg bg-solid px-4 py-2.5 text-[16px] leading-snug whitespace-pre-wrap text-on-solid">{m.content}</p>
+            <Mine key={m.id}>{m.content}</Mine>
           ) : (
             <div key={m.id} className="fade-up max-w-[92%]">
-              <p className="rounded-[22px] rounded-bl-lg bg-fill px-4 py-3 text-[16px] leading-relaxed whitespace-pre-wrap">{m.content}</p>
+              <Theirs>{m.content}</Theirs>
               {m.foods && (
                 <button onClick={() => addSuggested(m)} className="press mt-2 flex min-h-11 items-center gap-2 rounded-full bg-accent-soft px-4 py-2 text-left text-[15px] font-semibold text-accent-text">
                   <Plus size={18} strokeWidth={2.6} className="shrink-0" />
@@ -219,14 +218,8 @@ export function MealSheet({ open, date, today, meal, chatFirst, onClose, onAdd }
             </div>
           ),
         )}
-        {waiting && <p className="flex w-fit items-center gap-2 rounded-[22px] rounded-bl-lg bg-fill px-4 py-3 text-[15px] text-muted" role="status"><LoaderCircle size={17} className="animate-spin" /> Thinking</p>}
-        {error && (
-          <div role="alert" className="rounded-[20px] bg-danger-soft p-4">
-            <p className="text-[16px] font-semibold text-danger">{aiError(error.code)[0]}</p>
-            <p className="mt-0.5 text-[15px] leading-snug text-danger">{aiError(error.code)[1]}</p>
-            {error.code !== 'limit' && <PrimaryButton className="mt-3 !h-12" onClick={() => void send(error.text)}>Try again</PrimaryButton>}
-          </div>
-        )}
+        {waiting && <Thinking />}
+        {error && <AiProblem code={error.code} onRetry={() => void send(error.text)} />}
         <div ref={end} />
       </div>
     </Sheet>

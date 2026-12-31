@@ -1,8 +1,8 @@
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { ArrowUp, Camera, Dumbbell, Images, LoaderCircle, Search, TriangleAlert, X } from 'lucide-react';
+import { ArrowUp, Camera, CircleQuestionMark, Dumbbell, Images, LoaderCircle, Search, TriangleAlert, X } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
-import { MEALS, mealForHour } from '../lib/seed';
+import { mealNow, MEALS } from '../lib/seed';
 import { aiError, askAi, codeOf, MAX_PHOTOS, shrinkPhoto, type AiActivity, type AiFood } from '../lib/ai';
 import { caloriesBurned, weightSeries } from '../lib/logic';
 import { groupParts } from '../lib/dishes';
@@ -12,7 +12,7 @@ import type { DateKey, FoodEntry, MealId } from '../lib/types';
 import { MealIcon } from './FoodIcon';
 import { Sheet } from './Sheet';
 import { Stepper } from './AddFoodSheet';
-import { Chevron, Chip, Collapse, IconTile, PrimaryButton, SecondaryButton } from './ui';
+import { Chevron, Chip, Collapse, IconTile, inputClass, PrimaryButton, SecondaryButton } from './ui';
 
 export interface AiInput {
   text?: string;
@@ -33,6 +33,13 @@ interface Props {
 type Food = AiFood & { key: number; qty: number };
 type Stage = { at: 'photos' } | { at: 'working' } | { at: 'error'; code: string } | { at: 'review' };
 
+/** What's on the screen, in words, so the AI changes only what you asked for. */
+const listText = (foods: Food[], moves: AiActivity[]) =>
+  [
+    ...foods.map((f) => `- ${f.name}${f.dish && f.dish !== f.name ? ` (part of ${f.dish})` : ''}, ${[f.qty === 1 ? '' : `${f.qty} x`, f.portion].filter(Boolean).join(' ')}: ${Math.round(f.calories * f.qty)} kcal, protein ${r1(f.protein * f.qty)} g, carbs ${r1(f.carbs * f.qty)} g, fat ${r1(f.fat * f.qty)} g${f.meal ? `, ${f.meal}` : ''}`),
+    ...moves.map((a) => `- Exercise: ${a.name}, ${a.minutes} minutes, ${a.met} MET`),
+  ].join('\n').slice(0, 3900) || 'Empty.';
+
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
 /** Photos or a sentence in, list to check out, then one tap adds it all. */
@@ -44,7 +51,7 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
   const [loading, setLoading] = useState(false);
   const [foods, setFoods] = useState<Food[]>([]);
   const [moves, setMoves] = useState<(AiActivity & { key: number })[]>([]);
-  const [meal, setMeal] = useState<MealId>(presetMeal ?? mealForHour(new Date().getHours()));
+  const [meal, setMeal] = useState<MealId>(presetMeal ?? mealNow());
   const [fix, setFix] = useState('');
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);
@@ -57,13 +64,13 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
     if (el && chips.current) chips.current.scrollLeft = el.offsetLeft - 60;
   }, [stage, meal]);
 
+  /** Reads the photos or the sentence. With a correction, it changes the list that's already there. */
   const run = async (correction = '') => {
     call.current?.abort();
     const me = (call.current = new AbortController());
     setStage({ at: 'working' });
     try {
-      const text = [input.text, correction && `Correction: ${correction}`].filter(Boolean).join('\n');
-      const res = await askAi({ images: photos, text }, me.signal);
+      const res = await askAi(correction ? { images: photos, text: correction, current: listText(foods, moves) } : { images: photos, text: input.text ?? '' }, me.signal);
       if (me.signal.aborted) return;
       setFoods(res.foods.map((f, key) => ({ ...f, key, qty: 1 })));
       setMoves(res.activities.map((a, key) => ({ ...a, key })));
@@ -73,7 +80,12 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
       setStage({ at: 'review' });
     } catch (err) {
       if (me.signal.aborted) return;
-      setStage({ at: 'error', code: codeOf(err) });
+      if (correction) {
+        // Keep the list. A failed fix shouldn't cost you the scan.
+        setFix(correction);
+        setStage({ at: 'review' });
+        toast({ message: aiError(codeOf(err)).join('. '), duration: 5000 });
+      } else setStage({ at: 'error', code: codeOf(err) });
     }
   };
   /** Shrinks new photos and puts them next to the ones already there. */
@@ -110,6 +122,10 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
   const burn = (a: AiActivity) => caloriesBurned(a.met, a.minutes, weight);
   const eaten = foods.reduce((n, f) => n + Math.round(f.calories * f.qty), 0);
   const count = foods.length + moves.length;
+  const unsure = foods.filter((f) => f.options);
+  /** They told us which one it is. */
+  const settle = (key: number, pick: AiFood) =>
+    setFoods((l) => l.map((x) => (x.key === key ? { ...x, ...pick, eggs: pick.eggs, dish: x.dish && l.some((o) => o.key !== key && o.dish === x.dish) ? x.dish : pick.name, meal: x.meal, options: undefined } : x)));
   // If you named several meals in one sentence, each food keeps its own.
   const several = new Set(foods.map((f) => f.meal).filter(Boolean)).size > 1;
 
@@ -119,7 +135,7 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
     const home = several ? (foods[0].meal ?? meal) : meal;
     others.forEach((p) => addMealPhoto(date, home, p));
     const undos = [
-      ...foods.map(({ key: _k, qty: q, meal: own, dish, ...f }) => {
+      ...foods.map(({ key: _k, qty: q, meal: own, dish, options: _o, ...f }) => {
         const entry: Omit<FoodEntry, 'id'> = {
           name: f.name,
           ...(dish && (saved || dish !== f.name) ? { dish } : {}),
@@ -174,8 +190,8 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
       tall
       footer={
         stage.at === 'review' && count > 0 ? (
-          <PrimaryButton onClick={add}>
-            {foods.length ? `Add ${eaten.toLocaleString('en-CA')} calories` : `Add ${moves.length === 1 ? 'workout' : 'workouts'}`}
+          <PrimaryButton onClick={add} disabled={unsure.length > 0}>
+            {unsure.length ? `Answer ${unsure.length === 1 ? 'the question' : `${unsure.length} questions`} above first` : foods.length ? `Add ${eaten.toLocaleString('en-CA')} calories` : `Add ${moves.length === 1 ? 'workout' : 'workouts'}`}
           </PrimaryButton>
         ) : stage.at === 'photos' ? (
           <PrimaryButton onClick={() => void run()} disabled={loading || !photos.length}>{photos.length > 1 ? `Scan ${photos.length} photos` : 'Scan photo'}</PrimaryButton>
@@ -235,6 +251,7 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
       {stage.at === 'review' && (
         <div className="fade-up">
           {!count && <p className="py-8 text-center text-[16px] text-muted">Couldn’t find any food or exercise there. Say what it was below.</p>}
+          {unsure.map((f) => <WhichOne key={f.key} food={f} onPick={(o) => settle(f.key, o)} onOther={(name) => void run(`The "${f.name}" is really ${name}.`)} />)}
           {foods.length > 0 && !several && (
             <div ref={chips} role="group" aria-label="Meal" className="no-scrollbar relative -mx-5 mt-4 flex gap-2 overflow-x-auto px-5">
               {MEALS.map((m) => <Chip key={m.id} active={meal === m.id} onClick={() => setMeal(m.id)}>{m.short}</Chip>)}
@@ -261,13 +278,42 @@ export function AiSheet({ open, input, date, today, meal: presetMeal, onClose, o
               </li>
             ))}
           </ul>
-          <form className="mt-2" onSubmit={(e) => { e.preventDefault(); if (fix.trim()) void run(fix.trim()); }}>
-            <SendBox value={fix} onChange={setFix} label="Fix it in words" placeholder="Not right? Say it: that’s paneer" send="Fix it" />
+          <form className="mt-2" aria-label="Fix it by typing" onSubmit={(e) => { e.preventDefault(); if (fix.trim()) void run(fix.trim()); }}>
+            <p className="mb-2 px-1 text-[16px] font-semibold">Not right? Tell the AI</p>
+            <SendBox value={fix} onChange={setFix} label="Say what to change" placeholder="Only 1 meatball, no rice" send="Fix it" />
           </form>
           <p className="mt-3 text-[13px] leading-relaxed text-muted">AI estimates. Good enough to track with, not exact.</p>
         </div>
       )}
     </Sheet>
+  );
+}
+
+/** The AI couldn't tell two foods apart, so it asks. */
+function WhichOne({ food, onPick, onOther }: { food: Food; onPick: (f: AiFood) => void; onOther: (name: string) => void }) {
+  const [other, setOther] = useState(false);
+  const [name, setName] = useState('');
+  return (
+    <section aria-label="Which one is it?" className="fade-up mt-4 rounded-[24px] bg-orange-soft p-4">
+      <p className="flex items-center gap-2 text-[17px] font-semibold"><CircleQuestionMark size={20} className="shrink-0 text-orange-text" /> Which one is it?</p>
+      <p className="mt-1 text-[14px] leading-snug text-muted">The AI couldn’t recognize {food.dish && food.dish !== food.name ? `one part of your ${food.dish.toLowerCase()}` : 'this one'} for sure.</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {food.options!.map((o) => (
+          <button key={o.name} type="button" onClick={() => onPick(o)} className="press flex min-h-16 flex-col items-start justify-center rounded-[18px] border border-line bg-card px-4 py-2.5 text-left">
+            <span className="text-[16px] leading-snug font-semibold">{o.name}</span>
+            <span className="num text-[13px] text-muted">{o.calories} cal</span>
+          </button>
+        ))}
+      </div>
+      {other ? (
+        <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) onOther(name.trim()); }}>
+          <input value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={80} aria-label="What is it?" placeholder="Type what it is" className={`${inputClass} min-w-0 flex-1 !bg-card`} />
+          <button type="submit" disabled={!name.trim()} aria-label="That’s what it is" className="press grid size-[50px] shrink-0 place-items-center rounded-full bg-solid text-on-solid disabled:opacity-30"><ArrowUp size={20} strokeWidth={2.4} /></button>
+        </form>
+      ) : (
+        <button type="button" onClick={() => setOther(true)} className="press mt-2 h-12 w-full rounded-[18px] border border-line bg-card text-[16px] font-semibold">Other</button>
+      )}
+    </section>
   );
 }
 

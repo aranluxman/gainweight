@@ -18,7 +18,8 @@ export default defineConfig({
         theme_color: '#e8e5e8',
         background_color: '#ffffff',
         display: 'standalone',
-        orientation: 'portrait',
+        // iPads and laptops turn too.
+        orientation: 'any',
         start_url: '/',
         scope: '/',
         icons: [
@@ -29,6 +30,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
+        // The food list is big, and it has to work with no internet.
+        maximumFileSizeToCacheInBytes: 4_000_000,
         navigateFallback: '/index.html',
         // The AI functions are never pages.
         navigateFallbackDenylist: [/^\/api\//],

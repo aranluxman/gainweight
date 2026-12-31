@@ -65,7 +65,8 @@ export function Sheet({ open, onClose, title, children, footer, tall }: Props) {
   if (!mounted) return null;
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if ((e.target as HTMLElement).closest('button')) return;
+    // In the middle of a big screen it's a window, not something you pull down.
+    if ((e.target as HTMLElement).closest('button') || matchMedia('(min-width: 768px)').matches) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag.current = { startY: e.clientY, samples: [{ y: e.clientY, t: e.timeStamp }] };
     if (panel.current) panel.current.style.transition = 'none';
@@ -111,18 +112,18 @@ export function Sheet({ open, onClose, title, children, footer, tall }: Props) {
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={`glass-sheet absolute inset-x-0 bottom-0 mx-auto flex ${tall ? 'h-[93dvh]' : 'max-h-[93dvh]'} w-full max-w-[520px] flex-col rounded-t-[32px] outline-none transition-transform duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] ${
-          shown ? 'translate-y-0' : 'translate-y-full'
+        className={`glass-sheet absolute inset-x-0 bottom-0 mx-auto flex ${tall ? 'h-[93dvh] md:h-[min(88dvh,860px)]' : 'max-h-[93dvh] md:h-fit md:max-h-[88dvh]'} w-full max-w-[520px] flex-col rounded-t-[32px] outline-none transition-[transform,opacity] duration-[420ms] ease-[cubic-bezier(0.32,0.72,0,1)] md:inset-y-0 md:my-auto md:max-w-[600px] md:rounded-[32px] md:duration-[260ms] ${
+          shown ? 'translate-y-0' : 'translate-y-full md:translate-y-5 md:opacity-0'
         }`}
       >
         <div
-          className="shrink-0 cursor-grab touch-none px-5 pt-2 pb-3 select-none"
+          className="shrink-0 cursor-grab touch-none px-5 pt-2 pb-3 select-none md:cursor-default md:touch-auto md:px-6 md:pt-5"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
         >
-          <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-fill-2" />
+          <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-fill-2 md:hidden" />
           <div className="flex items-center justify-between gap-3">
             <h2 className="title text-[22px] font-bold">{title}</h2>
             <button
@@ -134,9 +135,9 @@ export function Sheet({ open, onClose, title, children, footer, tall }: Props) {
             </button>
           </div>
         </div>
-        <div data-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">{children}</div>
+        <div data-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5 md:px-6">{children}</div>
         {footer && (
-          <div className="shrink-0 border-t border-line px-5 pt-3" style={{ paddingBottom: 'calc(12px + var(--safe-b))' }}>
+          <div className="shrink-0 border-t border-line px-5 pt-3 md:px-6" style={{ paddingBottom: 'calc(12px + var(--safe-b))' }}>
             {footer}
           </div>
         )}
