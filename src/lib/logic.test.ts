@@ -7,57 +7,48 @@ import {
   bestStreak,
   goalWeightAt,
   twoWeekChange,
-  requiredItems,
 } from './logic';
 import { defaultSettings } from './seed';
 import type { DayLog, WeighIn } from './types';
 
 const settings = { ...defaultSettings(), startDate: '2026-11-01', startWeight: 128.6, goalWeight: 140, weeklyGoal: 0.5 };
-settings.checklist = { ...settings.checklist, snack: true, smoothie: true };
-const required = requiredItems(settings);
 
 const complete = (): DayLog => ({
   ...emptyDay(),
-  checks: { breakfast: true, snack: true, lunch: true, smoothie: true, dinner: true },
+  checks: { breakfast: true, lunch: true, dinner: true },
 });
 
 describe('streak', () => {
-  it('requires every meal box plus the smoothie', () => {
+  it('needs breakfast, lunch and dinner', () => {
     const day = complete();
-    expect(isDayComplete(day, required)).toBe(true);
-    day.checks.smoothie = false;
-    expect(isDayComplete(day, required)).toBe(false);
-  });
-
-  it('does not need workout or sleep for a complete day', () => {
-    expect(required).not.toContain('workout');
-    expect(required).not.toContain('sleep');
+    expect(isDayComplete(day)).toBe(true);
+    day.checks.lunch = false;
+    expect(isDayComplete(day)).toBe(false);
   });
 
   it('counts consecutive complete days ending today', () => {
     const days = { '2026-12-17': complete(), '2026-12-18': complete(), '2026-12-19': complete() };
-    expect(computeStreak(days, required, '2026-12-19')).toBe(3);
+    expect(computeStreak(days, '2026-12-19')).toBe(3);
   });
 
   it('keeps the streak alive while today is still in progress', () => {
     const days = { '2026-12-17': complete(), '2026-12-18': complete(), '2026-12-19': emptyDay() };
-    expect(computeStreak(days, required, '2026-12-19')).toBe(2);
+    expect(computeStreak(days, '2026-12-19')).toBe(2);
   });
 
   it('breaks on a missed day', () => {
     const days = { '2026-12-15': complete(), '2026-12-16': complete(), '2026-12-18': complete() };
-    expect(computeStreak(days, required, '2026-12-19')).toBe(1);
+    expect(computeStreak(days, '2026-12-19')).toBe(1);
   });
 
   it('is zero with no data', () => {
-    expect(computeStreak({}, required, '2026-12-19')).toBe(0);
+    expect(computeStreak({}, '2026-12-19')).toBe(0);
   });
 
-  it('ignores meal boxes switched off in settings', () => {
-    const s = { checklist: { ...settings.checklist, snack: false } };
+  it('never breaks on a skipped snack', () => {
     const day = complete();
     day.checks.snack = false;
-    expect(isDayComplete(day, requiredItems(s))).toBe(true);
+    expect(isDayComplete(day)).toBe(true);
   });
 });
 
@@ -92,7 +83,7 @@ describe('average gain per week', () => {
 describe('best streak', () => {
   it('finds the longest run even if it is over', () => {
     const days = { '2026-12-01': complete(), '2026-12-02': complete(), '2026-12-03': complete(), '2026-12-05': complete() };
-    expect(bestStreak(days, required)).toBe(3);
+    expect(bestStreak(days)).toBe(3);
   });
 });
 

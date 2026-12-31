@@ -18,7 +18,7 @@ export function PageHeader({ title, right }: { title: string; right?: ReactNode 
 
 export function SectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
-    <div className="mt-8 mb-3 flex min-h-7 items-center justify-between gap-3 px-1">
+    <div className="section-title mt-8 mb-3 flex min-h-7 items-center justify-between gap-3 px-1">
       <h2 className="text-[20px] font-bold tracking-[-0.02em]">{children}</h2>
       {right}
     </div>
@@ -28,7 +28,7 @@ export function SectionTitle({ children, right }: { children: ReactNode; right?:
 /** A section title you tap to fold the section away. */
 export function FoldTitle({ children, open, onToggle, controls, right }: { children: ReactNode; open: boolean; onToggle: () => void; controls: string; right?: ReactNode }) {
   return (
-    <div className="mt-8 mb-3 flex min-h-7 items-center justify-between gap-3 px-1">
+    <div className="section-title mt-8 mb-3 flex min-h-7 items-center justify-between gap-3 px-1">
       <h2 className="min-w-0 text-[20px] font-bold tracking-[-0.02em]">
         <button onClick={onToggle} aria-expanded={open} aria-controls={controls} className="press -my-2 flex h-11 items-center gap-1.5">
           {children} <Chevron open={open} size={20} />
@@ -312,7 +312,7 @@ export function Logo({ size = 32 }: { size?: number }) {
 export function ProfileLink() {
   const { settings } = useStore().data;
   return (
-    <a href="#profile" aria-label="Open your profile" className="press block rounded-full ring-2 ring-card">
+    <a href="#profile" aria-label="Open your profile" className="press block rounded-full ring-2 ring-card lg:hidden">
       <Avatar path={settings.avatar} name={settings.name} />
     </a>
   );

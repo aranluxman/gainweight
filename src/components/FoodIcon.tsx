@@ -1,4 +1,4 @@
-import { Apple, Bean, Carrot, Cookie, CookingPot, Croissant, CupSoda, Drumstick, Droplet, Egg, Pizza, Sandwich, Salad, Soup, Moon, type LucideIcon } from 'lucide-react';
+import { Apple, Bean, Carrot, Cookie, CookingPot, Croissant, CupSoda, Drumstick, Droplet, Egg, Pizza, Sandwich, Salad, Soup, type LucideIcon } from 'lucide-react';
 import type { MealId, RecipeCategory } from '../lib/types';
 import { IconTile } from './ui';
 
@@ -18,7 +18,7 @@ export function FoodIcon({ group, size = 44 }: { group: number; size?: number })
 }
 
 const MEAL: Record<MealId, [LucideIcon, string]> = {
-  breakfast: [Egg, '#e2a93b'], snack: [Apple, '#e25f5f'], lunch: [Sandwich, '#4d94d8'], smoothie: [CupSoda, '#f97316'], dinner: [CookingPot, '#7c6fd6'], evening: [Moon, '#5b6fc4'],
+  breakfast: [Egg, '#e2a93b'], snack: [Apple, '#e25f5f'], lunch: [Sandwich, '#4d94d8'], dinner: [CookingPot, '#7c6fd6'],
 };
 export function MealIcon({ meal, size = 44 }: { meal: MealId; size?: number }) {
   const [Icon, color] = MEAL[meal];

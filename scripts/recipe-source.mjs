@@ -232,7 +232,7 @@ export const RECIPES = [
  * Box items have `for`: 'main' (3 regular days) or 'veg' (the meat-free day).
  * ------------------------------------------------------------------ */
 const eggsItem = { id: 'eggs', name: 'Boiled eggs (3)', meal: 'breakfast', count: 4, for: 'any', keepDays: 7, parts: [egg(3)] };
-const smoothiePacks = { id: 'smoothie', name: 'Daily Gainer smoothie pack', meal: 'smoothie', count: 4, for: 'any', keepDays: 30, exact: [600, 22], parts: V1_PARTS['r-daily-gainer'] };
+const smoothiePacks = { id: 'smoothie', name: 'Daily Gainer smoothie pack', meal: 'snack', count: 4, for: 'any', keepDays: 30, exact: [600, 22], parts: V1_PARTS['r-daily-gainer'] };
 const eggStep = (extra) => ({ id: 'eggs', title: 'Boil 12 eggs', body: `Cover with cold water, bring to a boil, then set the timer for 9 minutes. ${extra ?? 'Cool in cold water, leave the shells on.'}`, timer: 9 });
 const smoothieStep = { id: 'smoothie', title: 'Fill 4 smoothie bags', body: 'Each freezer bag: 1 sliced banana, 1/2 cup oats, 2 tbsp peanut butter. Freeze flat. On the day, add 1 cup milk and blend.' };
 const coolStep = { id: 'cool', title: 'Cool, label, put away', body: 'Leave the lids open 20 to 30 minutes, then straight into the fridge (within 1 hour for rice). Freeze the Wednesday and Thursday boxes, and move each one to the fridge the night before.', timer: 25 };

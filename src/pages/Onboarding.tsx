@@ -6,10 +6,11 @@ import { defaultSettings, HEARD_FROM } from '../lib/seed';
 import { defaultTrackers } from '../lib/trackers';
 import { feetInches, goalProblem, MIN_AGE, planFor, safeGoal, toCm } from '../lib/plan';
 import { deleteAccount, supabase } from '../lib/cloud';
+import { BackgroundPicker } from '../components/Background';
 import { Bar, inputClass, PrimaryButton, SecondaryButton, Segmented, Toggle } from '../components/ui';
 
 export const WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const STEPS = ['name', 'gender', 'age', 'height', 'weight', 'goal', 'target', 'diet', 'heard', 'plan'] as const;
+const STEPS = ['name', 'gender', 'age', 'height', 'weight', 'goal', 'target', 'diet', 'background', 'heard', 'plan'] as const;
 type Step = (typeof STEPS)[number];
 
 const GOALS: [Goal, string, string, LucideIcon][] = [
@@ -39,6 +40,7 @@ export function Onboarding({ user, onFinish }: { user: User; onFinish: (s: Setti
   const [diet, setDiet] = useState<DietKind>('none');
   const [days, setDays] = useState<number[]>([0, 1, 2, 3, 4, 5, 6]);
   const [eggs, setEggs] = useState(true);
+  const [background, setBackground] = useState<string[]>([]);
   const [heard, setHeard] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -103,8 +105,8 @@ export function Onboarding({ user, onFinish }: { user: User; onFinish: (s: Setti
         vegDays: diet === 'none' ? [] : days,
         vegEggs: eggs,
         heardFrom: heard,
-        // Gaining goes better with 5 meals, so those boxes start switched on.
-        checklist: { ...base.checklist, snack: g === 'gain', smoothie: g === 'gain' },
+        // Empty means they skipped it, so Home doesn't ask again.
+        background,
         trackers: defaultTrackers(g),
       });
     } catch {
@@ -124,6 +126,7 @@ export function Onboarding({ user, onFinish }: { user: User; onFinish: (s: Setti
     goal: ['What’s your main goal?', 'You can change this any time.'],
     target: ['What’s your goal weight?', goal === 'lose' ? 'Up to a pound a week is a healthy pace.' : 'About half a pound a week is a healthy pace.'],
     diet: ['How do you eat?', 'We hide foods that don’t fit.'],
+    background: ['What’s your background?', 'So the AI knows the food you eat at home. Skip it if you like.'],
     heard: ['How did you hear about us?', 'It helps us find more people like you.'],
     plan: [`Here’s your plan, ${name.trim()}`, 'You can fine-tune all of it in Profile.'],
   };
@@ -191,6 +194,7 @@ export function Onboarding({ user, onFinish }: { user: User; onFinish: (s: Setti
                 )}
               </>
             )}
+            {step === 'background' && <BackgroundPicker value={background} onChange={setBackground} />}
             {step === 'heard' && (
               <Options label="How you heard about us">
                 {HEARD_FROM.map((h) => <Option key={h} on={heard === h} onPick={() => setHeard(h)} title={h} small />)}
@@ -214,7 +218,7 @@ export function Onboarding({ user, onFinish }: { user: User; onFinish: (s: Setti
         {error && <p role="alert" className="mb-3 rounded-2xl bg-danger-soft px-4 py-3 text-[15px] leading-snug text-danger">{error}</p>}
         {/* Stays in reach on small phones, where the answers can be taller than the screen. */}
         <div className="edge-fade sticky bottom-0 -mx-6 px-6 pt-4" style={{ paddingBottom: 'calc(var(--safe-b) + 20px)' }}>
-        <PrimaryButton type="submit" disabled={busy}>{step === 'plan' ? (busy ? 'Setting up…' : 'Start tracking') : step === 'heard' && !heard ? 'Skip' : 'Continue'}</PrimaryButton>
+        <PrimaryButton type="submit" disabled={busy}>{step === 'plan' ? (busy ? 'Setting up…' : 'Start tracking') : (step === 'heard' && !heard) || (step === 'background' && !background.length) ? 'Skip' : 'Continue'}</PrimaryButton>
         </div>
       </form>
     </>

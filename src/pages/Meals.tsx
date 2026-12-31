@@ -8,7 +8,7 @@ export type MealsView = 'log' | 'recipes' | 'prep';
 
 export function Meals({ today, view, onView }: { today: DateKey; view: MealsView; onView: (v: MealsView) => void }) {
   return (
-    <div>
+    <div className="md:mx-auto md:max-w-[760px]">
       <PageHeader title="Meals" right={<ProfileLink />} />
       <Segmented
         label="Meals"

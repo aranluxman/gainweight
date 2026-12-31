@@ -2,14 +2,17 @@
 
 Live: **https://gainweight.pages.dev**
 
-**Snap. Track. Fuel.** AI-powered food and nutrition tracking: snap a photo of your food and see what it does for your body. A mobile-first PWA with accounts: everyone sees only their own data.
+**Snap. Track. Fuel.** AI-powered food and nutrition tracking: snap a photo of your food and see what it does for your body. A PWA for phones, iPads and laptops, with accounts: everyone sees only their own data.
 
-- **Sign in:** email and password, or Google. New people answer a few questions (gender, age, height, weight, goal, diet, how they heard about us) and get a plan.
-- **Home:** calories and macros left, a calendar whose rings show how much of each day's calorie goal you ate, nutrition, 12 vitamins and minerals, the goals you picked, daily boxes, day streak. Log with up to 3 photos, by typing, or from 4,567 foods.
+- **Sign in:** email and password, or Google. New people answer a few questions (gender, age, height, weight, goal, diet, food background, how they heard about us) and get a plan.
+- **Food background:** Sri Lankan, Chinese, Italian and so on, up to 3, optional. The AI uses it to tell look-alikes apart (idiyappam or vermicelli), and food search puts those dishes first. People who signed up before it existed are asked at the top of Home.
+- **Home:** chat about what you ate and "What should I eat next?" at the top, then calories and macros left, a calendar whose rings show how much of each day's calorie goal you ate, nutrition, 12 vitamins and minerals, the goals you picked, four boxes (breakfast, lunch, snack, dinner), day streak. Log with up to 3 photos, by typing, or from 10,691 foods. The meal is picked from the time of day.
+- **Photo scans:** when the AI can't tell two foods apart it asks, with a button for each and "Other". "Not right? Tell the AI" fixes the list by typing. Portions are judged by the weight of one normal piece, and calories can't be higher than the food's weight and macros allow.
+- **Menu scan:** a photo of a restaurant menu gives the best orders for your goal.
 - **Dishes:** nachos show up once, and open up into chips, cheese, guacamole and salsa.
 - **Meal details:** tap any meal for its photos, what it does for your body, how you'll likely feel, and a chat about it.
-- **Meals:** opens on Log, where you search for a food and add it to today's list. Next to it: 61 recipes, plus your own from a photo or a YouTube link, and Sunday meal prep.
-- **Coach:** your averages over the last days, and an AI report on what to eat more of, ease off, and why.
+- **Meals:** opens on Log, where you search for a food and add it to today's list. Next to it: 61 recipes, plus your own from a website link, a photo or a YouTube link, and Sunday meal prep.
+- **Coach:** a chat that knows what you logged, a recap of last week, your averages over the last days, and an AI report on what to eat more of, ease off, and why.
 - **Progress:** 7 and 30 day trends for calories, macros, training, meals and every vitamin, a week view of the goals you choose, and weigh-ins.
 - **Profile:** photo, goals, diet days, theme, download or delete your data.
 
@@ -31,13 +34,13 @@ The tables, security rules and private photo storage are in `supabase/migrations
 
 ## Switch on the AI (photos and the text box)
 
-The app talks to four small Cloudflare functions in `functions/api`: `log` (up to 3 photos or a sentence to food), `meal` (chat), `recipe` (photo or video to recipe) and `coach` (diet report). They hold the OpenAI key, so it is never in the app or in this repo.
+The app talks to small Cloudflare functions in `functions/api`: `log` (photos or a sentence to food, and corrections), `meal` (chat about one meal), `chat` (chat with the coach), `next` (what to eat next), `menu` (restaurant menu), `recipe` (website, photo or video to recipe), `coach` (diet report) and `recap` (last week). They hold the OpenAI key, so it is never in the app or in this repo.
 
 1. Make a key at https://platform.openai.com/api-keys. Under Limits, set a small monthly budget.
 2. In Cloudflare: Workers & Pages → `gainweight` → Settings → Variables and Secrets → Add. Type **Secret**, name `OPENAI_API_KEY`, value: the key.
 3. Deployments → the latest `main` one → Retry deployment. Secrets only reach new deployments.
 
-Every request needs a signed-in account and counts against a daily limit per person: 15 scans, typed logs or recipe drafts, 20 chat messages and 1 report. Change the limits in the `use_ai` function in the database. Limits are per person, so keep a monthly budget on the OpenAI account too.
+Every request needs a signed-in account and counts against a daily limit per person: 15 scans (photos, typed logs, corrections, menus and recipes), 20 chat messages (both chats and "eat next" ideas), 1 report, and 1 recap a week. Change the limits in the `use_ai` function in the database. Limits are per person, so keep a monthly budget on the OpenAI account too.
 
 It uses `gpt-6.1-terra`. To change that, add `OPENAI_MODEL` as another secret. Photos are shrunk and stripped of location on the phone first, and requests are sent with `store: false`.
 
@@ -56,7 +59,7 @@ npm install
 npm run dev
 ```
 
-Open the URL it prints (usually http://localhost:5173). In Chrome DevTools, switch to a 390px phone view.
+Open the URL it prints (usually http://localhost:5173). In Chrome DevTools, try 390px (phone), 820px (iPad) and 1440px (laptop).
 
 ```bash
 npm test          # unit tests (plan and safety rules, sync, search, diets, goals, AI functions)
@@ -108,13 +111,16 @@ src/
   lib/trackers.ts   the goals people can follow
   lib/trends.ts     any number day by day, for the charts on Progress
   lib/dishes.ts     puts the parts of a dish back together
+  lib/background.ts food backgrounds, and which kitchens they mean
+  lib/context.ts    what the AI is told about your day and week
   lib/diet.ts       vegetarian and vegan days
   lib/cloud.ts      everything that talks to Supabase
   lib/storage.ts    the copy on the phone, and what changed since the last sync
   state/            sign-in, store and sync, toasts, theme
   pages/            SignIn, Onboarding, Home, Meals, Coach, Progress, Profile
 functions/api/      Cloudflare functions that call OpenAI
-server/ai.ts        shared by them: sign-in check, limits, safety rules
+server/ai.ts        shared by them: sign-in check, limits, safety rules, how to judge portions
+server/page.ts      opens a recipe website safely and pulls the recipe out
 supabase/migrations database tables and rules
 scripts/            builders for the data files and icons
 ```
@@ -122,4 +128,4 @@ scripts/            builders for the data files and icons
 ### Changing foods and recipes
 
 - **Recipes and prep menus:** edit `scripts/recipe-source.mjs`, then run `npm run data`. Calories, macros and vitamins are added up from the ingredients. New ones show up for everyone; people's own edits and deletions stay.
-- **Foods:** numbers come from USDA FoodData Central (FNDDS 2021-2023 and SR Legacy, public domain). Download both CSV sets, then run `node scripts/build-foods.mjs <fndds-folder> <sr-legacy-folder>`. Hand-picked staples are in `scripts/food-picks.mjs`.
+- **Foods:** numbers come from USDA FoodData Central (FNDDS 2021-2023 and SR Legacy, public domain). Download both CSV sets, then run `node scripts/build-foods.mjs <fndds-folder> <sr-legacy-folder>`. Hand-picked staples are in `scripts/food-picks.mjs`. About 300 home dishes USDA doesn't have (idiyappam, kottu, jollof and so on) are in `scripts/world-foods.mjs`; those numbers are our own estimates and have no vitamins.

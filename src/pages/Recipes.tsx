@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Clock, Leaf, Lightbulb, Pencil, Play, Plus, Shuffle, Trash2, Zap } from 'lucide-react';
+import { Clock, ExternalLink, Leaf, Lightbulb, Pencil, Play, Plus, Shuffle, Trash2, Zap } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
 import { CATEGORIES, MEALS, categoriesForHour, mealForCategory } from '../lib/seed';
 import { dietOf, dietWord, maxDiet } from '../lib/diet';
+import { publicUrl, siteName } from '../lib/links';
 import type { DateKey, Recipe, RecipeCategory } from '../lib/types';
 import { Sheet } from '../components/Sheet';
 import { RecipeForm } from '../components/RecipeForm';
@@ -19,6 +20,9 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'pantry', label: 'From the pantry' },
   { id: 'veg', label: 'Veggie' },
 ];
+
+/** Only a link so far: nothing is known about the food, so there's nothing to log yet. */
+const bare = (r: Recipe) => !!r.link && !r.calories && !r.ingredients.length;
 
 export function Recipes({ today }: { today: DateKey }) {
   const { data, addFood, saveRecipe, deleteRecipe } = useStore();
@@ -38,7 +42,7 @@ export function Recipes({ today }: { today: DateKey }) {
       data.recipes.filter((r) => {
         if (r.category !== cat || dietOf(r) > max) return false;
         if (filter === 'quick') return r.prepMinutes < 10;
-        if (filter === 'veg') return dietOf(r) <= 0;
+        if (filter === 'veg') return !bare(r) && dietOf(r) <= 0;
         return !filter || !!r.tags?.includes(filter);
       }),
     [data.recipes, cat, filter, max],
@@ -54,7 +58,7 @@ export function Recipes({ today }: { today: DateKey }) {
 
   const pickHungry = (excludeId?: string | null) => {
     const cats = categoriesForHour(new Date().getHours());
-    const allowed = data.recipes.filter((r) => dietOf(r) <= dayMax);
+    const allowed = data.recipes.filter((r) => !bare(r) && dietOf(r) <= dayMax);
     let pool = allowed.filter((r) => cats.includes(r.category) && r.calories >= 350);
     if (!pool.length) pool = allowed;
     if (pool.length > 1 && excludeId) pool = pool.filter((r) => r.id !== excludeId);
@@ -105,28 +109,32 @@ export function Recipes({ today }: { today: DateKey }) {
         </div>
       )}
 
-      <Card className="mt-3 divide-y divide-line overflow-hidden">
+      <Card className="mt-3 divide-y divide-line overflow-hidden md:grid md:grid-cols-2 md:divide-y-0">
         {list.map((r) => (
           <div key={r.id} className="flex items-center gap-2 pr-3">
             <button onClick={() => { setHungry(false); setOpenId(r.id); }} className="flex min-h-[88px] min-w-0 flex-1 items-center gap-3.5 py-3 pl-4 text-left active:bg-fill">
               {r.photo || r.video ? <Cover r={r} /> : <RecipeTile category={r.category} color={r.color} />}
               <span className="min-w-0">
                 <span className="block text-[16px] leading-snug font-semibold">{r.name}</span>
-                <span className="num mt-1 block text-[14px] text-muted">{r.calories} cal · {r.protein} g protein</span>
+                <span className="num mt-1 block text-[14px] text-muted">{bare(r) ? `Saved from ${siteName(r.link!)}` : `${r.calories} cal · ${r.protein} g protein`}</span>
                 <span className="mt-0.5 flex items-center gap-1 text-[14px] text-faint">
-                  <Clock size={13} /> {r.prepMinutes} min{dietOf(r) <= 0 && <Leaf size={13} className="ml-1.5 text-accent-text" aria-label="Veggie" />}
+                  <Clock size={13} /> {r.prepMinutes} min{!bare(r) && dietOf(r) <= 0 && <Leaf size={13} className="ml-1.5 text-accent-text" aria-label="Veggie" />}
                 </span>
               </span>
             </button>
-            <button onClick={() => log(r)} aria-label={`Log ${r.name}`} className="press h-11 shrink-0 rounded-full bg-fill px-4 text-[15px] font-semibold active:bg-fill-2">
-              Log
-            </button>
+            {bare(r) && publicUrl(r.link!) ? (
+              <a href={publicUrl(r.link!)!.href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${r.name}`} className="press flex h-11 shrink-0 items-center rounded-full bg-fill px-4 text-[15px] font-semibold active:bg-fill-2">Open</a>
+            ) : (
+              <button onClick={() => log(r)} aria-label={`Log ${r.name}`} className="press h-11 shrink-0 rounded-full bg-fill px-4 text-[15px] font-semibold active:bg-fill-2">
+                Log
+              </button>
+            )}
           </div>
         ))}
-        {!list.length && <p className="px-6 py-10 text-center text-[15px] text-muted">Nothing matches that. Try another filter, or add your own below.</p>}
+        {!list.length && <p className="md:col-span-2 px-6 py-10 text-center text-[15px] text-muted">Nothing matches that. Try another filter, or add your own below.</p>}
       </Card>
       <SecondaryButton className="mt-3 w-full" onClick={() => setEditing('new')}>
-        <Plus size={18} /> Add a recipe, photo or video
+        <Plus size={18} /> Add a recipe, link, photo or video
       </SecondaryButton>
 
       <Sheet open={open !== null} onClose={closeDetail} title={hungry ? 'Eat this' : 'Recipe'}>
@@ -138,7 +146,7 @@ export function Recipes({ today }: { today: DateKey }) {
                 <h3 className="title text-[24px] leading-tight font-bold">{open.name}</h3>
                 <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[14px] text-muted">
                   <span className="flex items-center gap-1"><Clock size={14} /> {open.prepMinutes} min</span>
-                  {dietOf(open) <= 0 && <VegTag label={dietOf(open) < 0 ? 'Vegan' : 'Veggie'} />}
+                  {!bare(open) && dietOf(open) <= 0 && <VegTag label={dietOf(open) < 0 ? 'Vegan' : 'Veggie'} />}
                 </p>
               </div>
             </div>
@@ -152,8 +160,17 @@ export function Recipes({ today }: { today: DateKey }) {
                 className="mt-5 aspect-video w-full rounded-[24px] bg-track"
               />
             )}
+            {open.link && publicUrl(open.link) && (
+              <a href={publicUrl(open.link)!.href} target="_blank" rel="noopener noreferrer" className="press mt-5 flex min-h-14 items-center gap-3 rounded-[20px] border border-line bg-soft px-4 py-2.5">
+                <ExternalLink size={20} className="shrink-0" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-semibold">Open the website</span>
+                  <span className="block truncate text-[14px] text-muted">{siteName(open.link)}</span>
+                </span>
+              </a>
+            )}
             {open.photo && <Photo path={open.photo} alt={open.name} className="mt-5 max-h-80 w-full rounded-[24px]" />}
-            <Macros n={open} />
+            {!bare(open) && <Macros n={open} />}
             {open.ingredients.length > 0 && (
               <>
                 <h4 className="mt-6 mb-2 text-[17px] font-semibold">What you need</h4>
@@ -183,7 +200,7 @@ export function Recipes({ today }: { today: DateKey }) {
               </p>
             )}
             <div className="mt-6 space-y-2.5">
-              <PrimaryButton onClick={() => { log(open); closeDetail(); }}>Log this</PrimaryButton>
+              {bare(open) ? <PrimaryButton onClick={() => setEditing(open)}>Add calories so you can log it</PrimaryButton> : <PrimaryButton onClick={() => { log(open); closeDetail(); }}>Log this</PrimaryButton>}
               {hungry && (
                 <SecondaryButton className="w-full" onClick={() => pickHungry(open.id)}>
                   <Shuffle size={18} /> Pick another

@@ -12,7 +12,12 @@ export function WeekStrip({ today, date, days, settings, onPick }: { today: Date
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     // Start with today second from the right, like a calendar you've caught up on.
-    if (box.current) box.current.scrollLeft = box.current.scrollWidth;
+    const el = box.current;
+    if (!el) return;
+    // Runs once right away, and again when an iPad turns or a window changes size.
+    const watch = new ResizeObserver(() => (el.scrollLeft = el.scrollWidth));
+    watch.observe(el);
+    return () => watch.disconnect();
   }, [today]);
   const keys = Array.from({ length: DAYS_BACK + 2 }, (_, i) => addDays(today, i - DAYS_BACK));
   return (

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { BACKGROUNDS, kitchensOf } from './background';
 import { dietOf, guessDiet, isVegDay, maxDiet } from './diet';
 import { nutritionFor, parseDb, searchFoods } from './foods';
 import { recentDishes } from './dishes';
@@ -15,11 +16,12 @@ const FRI = '2026-12-25';
 const SUN = '2026-12-27';
 
 describe('food database', () => {
-  it('has a few thousand foods with sane numbers', () => {
-    expect(db.foods.length).toBeGreaterThan(4000);
+  it('has over 10,000 foods with sane numbers', () => {
+    expect(db.foods.length).toBeGreaterThan(10_000);
     for (const f of db.foods) {
       if (f.name !== 'Water') expect(f.per100[0]).toBeGreaterThan(0);
-      expect(f.micros).toHaveLength(MICROS.length);
+      if (f.micros) expect(f.micros).toHaveLength(MICROS.length);
+      else expect(f.score, f.name).toBe(2);
       expect(f.per100[0]).toBeLessThanOrEqual(902);
       expect(f.portions.length).toBeGreaterThan(0);
     }
@@ -30,6 +32,7 @@ describe('food database', () => {
     ['boiled egg', 'Boiled egg'], ['eggs', 'egg'], ['rice', 'White rice, cooked'], ['pb', 'Peanut butter'], ['banana', 'Banana'],
     ['chicken breast', 'Chicken breast, cooked'], ['daal', 'Dal'], ['chapati', 'Roti (chapati)'], ['kd', 'Mac and cheese'], ['pizza', 'Cheese pizza'],
     ['chickpeas', 'Chickpeas, canned'], ['brocolli', 'Broccoli, steamed'], ['milk', 'Whole milk'], ['pasta', 'Pasta, cooked'], ['big mac', 'Big Mac'],
+    ['idiyappam', 'String hoppers'], ['idiappam', 'String hoppers'], ['kothu', 'Kottu roti'], ['jollof', 'Jollof rice'], ['perogies', 'Pierogi'], ['meatball', 'meatball'],
   ])('search "%s" puts "%s" first', (q, want) => {
     expect(searchFoods(db, q)[0].name.toLowerCase()).toContain(want.toLowerCase());
   });
@@ -38,6 +41,33 @@ describe('food database', () => {
     expect(searchFoods(db, 'curry', { maxDiet: 1 }).every((f) => f.diet < 2)).toBe(true);
     expect(searchFoods(db, 'chicken', { maxDiet: 1 }).some((f) => /chicken breast/i.test(f.name))).toBe(false);
     expect(searchFoods(db, 'egg', { maxDiet: 0 }).some((f) => /boiled egg/i.test(f.name))).toBe(false);
+  });
+
+  it('one meatball is one meatball', () => {
+    const f = db.foods.find((x) => x.name === 'Beef meatball')!;
+    expect(f.portions[0][0]).toBe('1 meatball');
+    const kcal = nutritionFor(f, f.portions[0][1]).calories;
+    expect(kcal).toBeGreaterThan(45);
+    expect(kcal).toBeLessThan(85);
+  });
+
+  it('puts your own kitchen first', () => {
+    const top = (q: string, ...from: string[]) => searchFoods(db, q, { kitchens: kitchensOf(from) }).slice(0, 12).map((f) => f.name).join(' | ');
+    expect(top('', 'Sri Lankan')).toContain('String hoppers');
+    expect(top('', 'Italian')).not.toContain('String hoppers');
+    expect(searchFoods(db, 'vermicelli', { kitchens: kitchensOf(['Chinese']) })[0].name).toContain('Rice vermicelli');
+    expect(searchFoods(db, 'boiled egg', { kitchens: kitchensOf(['Sri Lankan']) })[0].name).toBe('Boiled egg');
+  });
+
+  it('tags every home dish with a kitchen the app knows', () => {
+    const known = new Set(BACKGROUNDS.flatMap(([, k]) => k.split(' ')));
+    const used = new Set(db.foods.flatMap((f) => f.kitchens ?? []));
+    for (const k of used) expect(known.has(k), k).toBe(true);
+    for (const k of known) expect(used.has(k), k).toBe(true);
+  });
+
+  it('keeps milk sweets out of vegan days', () => {
+    for (const n of ['Rasmalai', 'Gulab jamun', 'Labneh', 'Dal makhani']) expect(db.foods.find((f) => f.name.startsWith(n))!.diet, n).toBeGreaterThanOrEqual(0);
   });
 
   it('scales nutrition by weight', () => {

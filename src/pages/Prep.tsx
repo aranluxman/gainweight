@@ -36,7 +36,7 @@ export function Prep({ today }: { today: DateKey }) {
                 <MealIcon meal={f.meal} />
                 <div className="min-w-0 flex-1">
                   <p className="text-[16px] leading-snug font-semibold">{f.name}</p>
-                  {f.meal === 'smoothie' && WHATS_IN[f.name] && <p className="mt-0.5 text-[14px] leading-snug text-muted">{WHATS_IN[f.name]}</p>}
+                  {WHATS_IN[f.name] && <p className="mt-0.5 text-[14px] leading-snug text-muted">{WHATS_IN[f.name]}</p>}
                   <p className="num mt-0.5 text-[14px] text-muted">{f.left} left · eat by {fromKey(f.useBy).toLocaleDateString('en-CA', { weekday: 'short' })}, {formatShort(f.useBy)}</p>
                 </div>
                 <button

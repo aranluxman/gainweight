@@ -95,13 +95,37 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
 }
+/** The snack also shows what was said when there was a smoothie and an evening box. */
 export async function loadChat(date: DateKey, meal: MealId): Promise<ChatMessage[]> {
-  return ok(await supabase.from('meal_chats').select('id, role, content').eq('date', date).eq('meal', meal).order('created_at').limit(200)) as ChatMessage[];
+  return ok(await supabase.from('meal_chats').select('id, role, content').eq('date', date).in('meal', meal === 'snack' ? ['snack', 'smoothie', 'evening'] : [meal]).order('created_at').limit(200)) as ChatMessage[];
 }
 export async function saveChat(userId: string, date: DateKey, meal: MealId, messages: ChatMessage[]) {
   const now = Date.now();
   // A millisecond apart, so a question always sorts before its answer.
   ok(await supabase.from('meal_chats').insert(messages.map((m, i) => ({ ...m, user_id: userId, date, meal, content: m.content.slice(0, 4000), created_at: new Date(now + i).toISOString() }))));
+}
+
+/** The newest part of the chat with the coach, oldest first. */
+export async function loadCoachChat(): Promise<ChatMessage[]> {
+  const rows = ok(await supabase.from('coach_chats').select('id, role, content').order('created_at', { ascending: false }).limit(60)) as ChatMessage[];
+  return rows.reverse();
+}
+export async function saveCoachChat(userId: string, messages: ChatMessage[]) {
+  const now = Date.now();
+  ok(await supabase.from('coach_chats').insert(messages.map((m, i) => ({ id: m.id, role: m.role, user_id: userId, content: m.content.slice(0, 4000), created_at: new Date(now + i).toISOString() }))));
+}
+export async function clearCoachChat(userId: string) {
+  ok(await supabase.from('coach_chats').delete().eq('user_id', userId));
+}
+
+export interface WeekRecap {
+  headline: string;
+  well: string;
+  low: string;
+  try: string;
+}
+export async function latestRecap(): Promise<{ week: DateKey; recap: WeekRecap } | null> {
+  return ok(await supabase.from('weekly_recaps').select('week, recap').order('week', { ascending: false }).limit(1).maybeSingle()) as { week: DateKey; recap: WeekRecap } | null;
 }
 
 export interface DietReport {

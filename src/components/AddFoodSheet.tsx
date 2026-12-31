@@ -2,7 +2,8 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState
 import { ChevronLeft, Clock, Leaf, Minus, PencilLine, Plus, Refrigerator, Search, Star, Trash2, X } from 'lucide-react';
 import { useStore } from '../state/store';
 import { useToast } from '../state/toast';
-import { MEALS, mealForCategory, mealForHour } from '../lib/seed';
+import { kitchensOf } from '../lib/background';
+import { mealForCategory, mealNow, MEALS } from '../lib/seed';
 import { nutritionFor, normal, searchFoods, useFoodDb, type DbFood } from '../lib/foods';
 import { dietOf, dietWord, maxDiet as maxDietOn } from '../lib/diet';
 import { inFridge } from '../lib/prep';
@@ -43,7 +44,7 @@ export function Picker({ date, today, initialMeal, page, children }: { date: Dat
   const { data, addFood, eatPortion, deleteFood, toggleStar } = useStore();
   const toast = useToast();
   const { db, failed } = useFoodDb(true);
-  const [meal, setMeal] = useState<MealId>(initialMeal ?? mealForHour(new Date().getHours()));
+  const [meal, setMeal] = useState<MealId>(initialMeal ?? mealNow());
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState<number | null>(null);
   const [picked, setPicked] = useState<DbFood | null>(null);
@@ -88,7 +89,8 @@ export function Picker({ date, today, initialMeal, page, children }: { date: Dat
 
   const words = normal(q).split(' ').filter(Boolean);
   const matches = (name: string) => words.every((w) => ` ${normal(name)}`.includes(` ${w}`));
-  const results = useMemo(() => (db ? searchFoods(db, q, { maxDiet: max, group }) : []), [db, q, max, group]);
+  const kitchens = useMemo(() => kitchensOf(data.settings.background), [data.settings.background]);
+  const results = useMemo(() => (db ? searchFoods(db, q, { maxDiet: max, group, kitchens }) : []), [db, q, max, group, kitchens]);
   const mine = data.foods.filter((f) => group === null && matches(f.name) && dietOf(f) <= max);
   const recipes = words.length && group === null ? data.recipes.filter((r) => matches(r.name) && dietOf(r) <= max).slice(0, 4) : [];
   const fridge = inFridge(data.prep, today).filter((f) => f.diet <= max);
