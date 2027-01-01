@@ -4,6 +4,8 @@ import { changedKeys, clearCache, freshData, mergeRemote, readCache, writeCache 
 import { deleteAccount, pullAll, pushKeys, savePhoto, supabase, type PhotoKind } from '../lib/cloud';
 import { addEntry, emptyDay, removeEntry } from '../lib/logic';
 import { dropPhoto } from '../lib/dishes';
+import { clearLooks } from '../lib/looks';
+import type { LiftId, Strength } from '../lib/strength';
 import { uid } from '../lib/id';
 import { useToast } from './toast';
 import type { User } from './auth';
@@ -22,6 +24,10 @@ interface Store {
   /** Logs training, which raises that day's calorie goal. Returns an undo. */
   addActivity: (date: DateKey, a: Omit<Activity, 'id'>) => () => void;
   removeActivity: (date: DateKey, id: string) => () => void;
+  /** One result per exercise a day: a second one replaces the first. */
+  logStrength: (date: DateKey, results: Strength) => void;
+  /** Returns an undo. */
+  removeStrength: (date: DateKey, id: LiftId) => () => void;
   toggleStar: (name: string) => void;
   addWeighIn: (date: DateKey, weight: number) => void;
   removeWeighIn: (id: string) => void;
@@ -206,6 +212,17 @@ export function StoreProvider({ user, children, loading, failed, onboarding }: P
           if (gone) updateDay(date, (day) => ({ ...day, activities: [...(day.activities ?? []), gone] }));
         };
       },
+      logStrength: (date, results) => updateDay(date, (day) => ({ ...day, strength: { ...day.strength, ...results } })),
+      removeStrength: (date, id) => {
+        const value = ref.current?.days[date]?.strength?.[id];
+        updateDay(date, (day) => {
+          const { [id]: _gone, ...strength } = day.strength ?? {};
+          return { ...day, strength };
+        });
+        return () => {
+          if (value !== undefined) updateDay(date, (day) => ({ ...day, strength: { ...day.strength, [id]: value } }));
+        };
+      },
       toggleStar: (name) =>
         update((d) => {
           const { starred } = d.settings;
@@ -289,6 +306,7 @@ export function StoreProvider({ user, children, loading, failed, onboarding }: P
         await deleteAccount(user.id);
         gone.current = true;
         clearCache(user.id);
+        await clearLooks(user.id).catch(() => {});
         await supabase.auth.signOut({ scope: 'local' });
       },
     }),

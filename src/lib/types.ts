@@ -47,6 +47,8 @@ export interface DayLog {
   checks: Partial<Record<MealId, boolean>>;
   food: FoodEntry[];
   activities?: Activity[];
+  /** Most push-ups or pull-ups in one go, and the longest plank in seconds */
+  strength?: { pushups?: number; pullups?: number; plank?: number };
   /** Extra photos added to a meal by hand. */
   photos?: Partial<Record<MealId, string[]>>;
 }

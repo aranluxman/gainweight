@@ -42,6 +42,11 @@ export function formatLong(key: DateKey): string {
   return fromKey(key).toLocaleDateString('en-CA', { weekday: 'long', month: 'short', day: 'numeric' });
 }
 
+/** With the year, for dates that can be a long time ago. */
+export function formatFull(key: DateKey): string {
+  return fromKey(key).toLocaleDateString('en-CA', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 export function formatShort(key: DateKey): string {
   return fromKey(key).toLocaleDateString('en-CA', { month: 'short', day: 'numeric' });
 }
