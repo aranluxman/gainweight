@@ -13,7 +13,7 @@ Live: **https://gainweight.pages.dev**
 - **Meal details:** tap any meal for its photos, what it does for your body, how you'll likely feel, and a chat about it.
 - **Meals:** opens on Log, where you search for a food and add it to today's list. Next to it: 61 recipes, plus your own from a website link, a photo or a YouTube link, and Sunday meal prep.
 - **Coach:** a chat that knows what you logged, a recap of last week, your averages over the last days, and an AI report on what to eat more of, ease off, and why.
-- **Progress:** 7 and 30 day trends for calories, macros, training, meals and every vitamin, a week view of the goals you choose, and weigh-ins.
+- **Progress:** 7 and 30 day trends for calories, macros, training, meals and every vitamin, progress photos side by side by date, strength tests (push-ups, pull-ups, plank) then vs now, a week view of the goals you choose, and weigh-ins.
 - **Profile:** photo, goals, diet days, theme, download or delete your data.
 
 Built with Vite, React, TypeScript, Tailwind CSS v4, Recharts, Supabase and Cloudflare Pages. Changes save on the phone first and sync to the account, so logging by hand works offline.
@@ -22,6 +22,7 @@ Built with Vite, React, TypeScript, Tailwind CSS v4, Recharts, Supabase and Clou
 
 - 13 and older only. Nobody under 18 gets a calorie cut: picking "lose" gives a balanced plan (`src/lib/plan.ts`, and again in `server/ai.ts`).
 - Adults lose a pound a week at most, never under 1,200 (women) or 1,500 (men) calories, and never toward an underweight goal.
+- Progress photos stay in the browser's own storage (`src/lib/looks.ts`). They are never uploaded and never go to the AI, because they show people's bodies and some of those people are under 18. Keep it that way.
 - The AI never diagnoses, and never suggests skipping meals, fasting or pills.
 
 ## Set up accounts (Supabase)

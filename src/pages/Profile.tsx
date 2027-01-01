@@ -123,7 +123,7 @@ export function Profile({ today }: { today: DateKey }) {
         <Row icon={Trash2} label="Delete my account" danger onClick={() => setSheet('delete')} />
       </Group>
       <p className="mt-4 px-1 text-[14px] leading-relaxed text-muted">
-        Only you can see what you log and your photos. When you use the AI, the photo, text or food summary goes to OpenAI with your age, gender, goal, diet and background, never your name or email. Recipe links are opened by our server. Food data: USDA FoodData Central, plus our own estimates for home cooking it doesn’t cover.
+        Only you can see what you log and your photos. Progress photos stay on the device you added them on: they’re never uploaded, and the AI never sees them. When you use the AI, the photo, text or food summary goes to OpenAI with your age, gender, goal, diet and background, never your name or email. Recipe links are opened by our server. Food data: USDA FoodData Central, plus our own estimates for home cooking it doesn’t cover.
       </p>
       </div>
       </div>
@@ -184,7 +184,7 @@ function DeleteAccount({ onKeep }: { onKeep: () => void }) {
   };
   return (
     <>
-      <p className="mb-5 text-[16px] leading-relaxed text-muted">Your food log, photos, weigh-ins, recipes and chats will be gone for good. Download your data first if you might want it.</p>
+      <p className="mb-5 text-[16px] leading-relaxed text-muted">Your food log, photos, weigh-ins, strength results, recipes and chats will be gone for good, and so will the progress photos on this device. Download your data and save copies of your progress photos first if you might want them.</p>
       <Field label="Type DELETE to confirm"><input value={typed} onChange={(e) => setTyped(e.target.value)} autoCapitalize="characters" autoCorrect="off" className={inputClass} /></Field>
       {error && <p role="alert" className="mt-3 text-[15px] text-danger">That didn’t work. Check your internet and try again.</p>}
       <button onClick={go} disabled={!sure || busy} className="press mt-5 h-14 w-full rounded-full bg-danger-soft text-[17px] font-semibold text-danger disabled:opacity-40">{busy ? 'Deleting…' : 'Delete everything'}</button>

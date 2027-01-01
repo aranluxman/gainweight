@@ -8,6 +8,8 @@ import { ageNow, GOAL_LABEL, safeGoal } from '../lib/plan';
 import { trackerInfo, trackerWeek, weightNote, weightProgress } from '../lib/trackers';
 import { CustomizeGoals } from '../components/Goals';
 import { Trends } from '../components/Trends';
+import { useProgressPhotos } from '../components/Looks';
+import { StrengthCard } from '../components/StrengthCard';
 import { addDays, daysBetween, formatShort } from '../lib/dates';
 import type { DateKey } from '../lib/types';
 import { Bar, Card, Field, IconTile, PageHeader, PrimaryButton, ProfileLink, SecondaryButton, SectionTitle, inputClass } from '../components/ui';
@@ -25,6 +27,7 @@ export function Progress({ today }: { today: DateKey }) {
   const [date, setDate] = useState(today);
   const [weight, setWeight] = useState('');
 
+  const photos = useProgressPhotos(today);
   const stats = gainStats(settings, weighIns);
   const goal = safeGoal(settings.goal, ageNow(settings, today));
   const note = weightNote(settings, twoWeekChange(settings, weighIns));
@@ -99,9 +102,13 @@ export function Progress({ today }: { today: DateKey }) {
         </button>
       )}
 
+      {photos.reminder}
+
       <div className="two md:grid-rows-[auto_1fr]">
       <div>
       <Trends today={today} />
+      {photos.section}
+      <StrengthCard today={today} />
 
       <SectionTitle right={<span className="text-[15px] text-muted">This week</span>}>Your goals</SectionTitle>
       <div className="space-y-3">
